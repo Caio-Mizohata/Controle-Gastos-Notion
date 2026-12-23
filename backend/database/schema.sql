@@ -41,6 +41,20 @@ CREATE TABLE IF NOT EXISTS money_os.ccn_sync_logs (
 CREATE INDEX IF NOT EXISTS idx_ccn_sync_logs_executado_em
     ON money_os.ccn_sync_logs (executado_em DESC);
 
+CREATE TABLE IF NOT EXISTS money_os.emprestimos (
+    id BIGSERIAL PRIMARY KEY,
+    notion_id UUID,
+    despesa TEXT NOT NULL,
+    data DATE NOT NULL,
+    valor NUMERIC(14, 2) NOT NULL,
+    categoria TEXT,
+    tipo_pagamento TEXT,
+    banco TEXT,
+    pessoa TEXT,
+    situacao TEXT NOT NULL DEFAULT 'Não Pago',
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE OR REPLACE VIEW money_os.vw_resumo_mensal AS
 SELECT
     DATE_TRUNC('month', data_transacao)::DATE AS mes_referencia,

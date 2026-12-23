@@ -35,7 +35,7 @@ Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Rep
 | `GET/POST /api/transactions`, `PUT/DELETE /api/transactions/{id}` | `Features/Transactions/TransactionsEndpoints.cs` | GET filtros: `search,start,end,type,category,bank,limit,offset`; contratos em `TransactionContracts.cs`, SQL em `TransactionsRepository.cs`, validação em `TransactionRequestValidator.cs` |
 | `GET /api/categories`, `GET /api/categories/summary?start&end` | `Features/Categories/CategoriesEndpoints.cs` | só leitura; `summary` ainda não é usado pelo frontend |
 | `GET /api/dashboard/summary?referenceDate&monthStartDay` | `Features/Dashboard/DashboardEndpoints.cs` | série mensal + breakdown por categoria (`DashboardRepository.cs`) |
-| `GET /api/loans` | `Features/Loans/LoansEndpoints.cs` | `EmptyLoansRepository` (stub, retorna vazio) |
+| `GET/POST /api/loans`, `PUT/DELETE /api/loans/{id}` | `Features/Loans/LoansEndpoints.cs` | CRUD Dapper em `money_os.emprestimos` (`LoansRepository.cs`, `LoanContracts.cs`) |
 | `GET/PUT /api/settings`, `PUT /api/settings/password` | `Features/Settings/SettingsEndpoints.cs` | perfil/preferências/status Notion; senha com `IPasswordHasher` |
 | `POST /api/integrations/notion/test`, `POST /api/integrations/notion/connect`, `DELETE /api/integrations/notion`, `POST /api/integrations/notion/databases`, `PUT /api/integrations/notion/database`, `GET /api/integrations/notion/databases/{id}/properties`, `PUT /api/integrations/notion/mapping`, `POST /api/sync/notion/pull` | `Features/Notion/NotionEndpoints.cs` | `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` (mapeamento por ID), `NotionSyncService.cs`; token protegido por `SecretProtector` |
 
@@ -51,7 +51,7 @@ Testes: `backend/tests/ControleGastos.Api.Tests/` — `HealthEndpointsTests`, `R
 Schema inicial: `backend/database/schema.sql`.
 Config: `appsettings*.json`, `Properties/launchSettings.json`, `ControleGastos.Api.http` (requests de exemplo).
 
-**Gaps backend↔frontend**: ainda faltam no backend `POST/PUT/DELETE` de loans (só `GET`, repositório stub) e de categories (só `GET`). O frontend já chama essas rotas, então criar/editar/excluir empréstimo e categoria falha contra a API real; além disso o backend só devolve categorias `scope: 'transaction'`, e as telas de empréstimo esperam `'loan'`. Os testes do frontend mockam o HTTP e não pegam isso. Confira `grep -rn "Map\(Get\|Post\|Put\|Delete\)" backend/src` antes de assumir.
+**Gaps backend↔frontend**: ainda faltam no backend `POST/PUT/DELETE` de categories (só `GET`). O frontend já chama essas rotas, então criar/editar/excluir categoria falha contra a API real; além disso o backend só devolve categorias `scope: 'transaction'`, e as telas de empréstimo esperam `'loan'`. Os testes do frontend mockam o HTTP e não pegam isso. Confira `grep -rn "Map\(Get\|Post\|Put\|Delete\)" backend/src` antes de assumir.
 
 ## Frontend — `frontend/src/app/`
 

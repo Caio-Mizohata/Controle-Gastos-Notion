@@ -61,7 +61,7 @@ builder.Services.AddScoped<INotionSyncService, NotionSyncService>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<ITransactionsRepository, TransactionsRepository>();
 builder.Services.AddScoped<ICategoriesRepository, CategoriesRepository>();
-builder.Services.AddScoped<ILoansRepository, EmptyLoansRepository>();
+builder.Services.AddScoped<ILoansRepository, LoansRepository>();
 builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
 
 var app = builder.Build();
