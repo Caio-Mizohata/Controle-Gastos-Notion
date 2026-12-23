@@ -37,7 +37,7 @@ public sealed class ReadEndpointsTests : IClassFixture<WebApplicationFactory<Pro
                 services.AddSingleton<IDashboardRepository, StubDashboardRepository>();
                 services.AddSingleton<ITransactionsRepository, StubTransactionsRepository>();
                 services.AddSingleton<ICategoriesRepository, StubCategoriesRepository>();
-                services.AddSingleton<ILoansRepository, EmptyLoansRepository>();
+                services.AddSingleton<ILoansRepository, StubLoansRepository>();
                 services.AddSingleton<ISettingsRepository, StubSettingsRepository>();
             });
         });
@@ -135,6 +135,21 @@ public sealed class ReadEndpointsTests : IClassFixture<WebApplicationFactory<Pro
 
         public Task<IReadOnlyList<CategorySummaryDto>> ListSummaryAsync(DateOnly start, DateOnly end, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CategorySummaryDto>>([]);
+    }
+
+    private sealed class StubLoansRepository : ILoansRepository
+    {
+        public Task<IReadOnlyList<LoanDto>> ListAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<LoanDto>>([]);
+
+        public Task<LoanDto> CreateAsync(LoanWriteCommand command, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<LoanDto?> UpdateAsync(long id, LoanWriteCommand command, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> DeleteAsync(long id, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class StubSettingsRepository : ISettingsRepository

@@ -26,6 +26,7 @@ Complementa o mapa da raiz (`../CLAUDE.md`: endpoints, arquivos, comandos).
 |---|---|
 | `ccn_transacoes` | única tabela de movimentações: `id, notion_page_id, data_transacao, descricao, tipo, valor, banco, categoria, origem, notion_created_at, notion_last_edited_at, synced_at, created_at` |
 | `ccn_sync_logs` | `modo, lidos_fonte, inseridos_banco, ignorados_existentes, executado_em` |
+| `emprestimos` | `id, notion_id, despesa, data, valor, categoria, tipo_pagamento, banco, pessoa, situacao, criado_em` (`situacao`: `Pago`/`Não Pago`) |
 | `vw_resumo_mensal` | `mes_referencia, total_receitas, total_despesas`; usada pelo dashboard só quando `monthStartDay == 1` |
 
 ## Banco ↔ API (`DomainMappers`, em `Common/Data/DomainMappers.cs`)
