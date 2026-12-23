@@ -25,14 +25,12 @@
         label="Receitas"
         [value]="dashboardStore.summary().incomeCents | currencyCents"
         subtitle="Entradas no período"
-        [trend]="incomeTrend()"
       />
       <app-summary-card
         [loading]="initialLoading()"
         label="Despesas"
         [value]="dashboardStore.summary().expenseCents | currencyCents"
         subtitle="Saídas no período"
-        [trend]="expenseTrend()"
       />
     </div>
 

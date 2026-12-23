@@ -15,24 +15,6 @@ export class SummaryCard {
   readonly variant = input<'neutral' | 'highlight'>('neutral');
   readonly loading = input<boolean>(false);
   readonly failed = input<boolean>(false);
-  /** Values from oldest to newest, drawn as a decorative sparkline. */
-  readonly trend = input<readonly number[]>([]);
-
-  protected readonly sparklinePoints = computed(() => {
-    const values = this.trend();
-    if (values.length < 2) {
-      return '';
-    }
-    const min = Math.min(...values);
-    const range = Math.max(...values) - min;
-    return values
-      .map((value, index) => {
-        const x = (index / (values.length - 1)) * 100;
-        const y = range > 0 ? 26 - ((value - min) / range) * 24 : 14;
-        return `${x},${y}`;
-      })
-      .join(' ');
-  });
 
   protected readonly cardClass = computed(() =>
     hlm(
