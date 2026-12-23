@@ -6,6 +6,8 @@
 
 Aplicação de gerenciamento de finanças pessoais (Web e Desktop) com sincronização via Notion e persistência em PostgreSQL.
 
+> **Aviso:** este projeto ainda se encontra **em desenvolvimento** e pode sofrer alterações. A **versão desktop (Electron)** não é independente: ela exige que a **API `.NET`** esteja em execução (padrão `http://localhost:5130`) e conectada a um banco **PostgreSQL**.
+
 <p>
   <img src="https://img.shields.io/badge/.NET-11-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 11" />
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
