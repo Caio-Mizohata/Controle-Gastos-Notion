@@ -64,4 +64,33 @@ describe('Loans page', () => {
     expect(text).toContain('R$ 320,00');
     expect(text).not.toContain('R$ 530,00');
   });
+
+  it('populates person and category selects in the new loan dialog', async () => {
+    const fixture = TestBed.createComponent(Loans);
+    fixture.detectChanges();
+    flushInitialApiRequests(httpMock);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const newBtn = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('button'),
+    ).find((btn) => btn.textContent?.includes('Novo empréstimo'));
+    expect(newBtn).toBeTruthy();
+    newBtn!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const personSelect = document.getElementById('loan-person') as HTMLSelectElement | null;
+    expect(personSelect).toBeTruthy();
+    const personOptions = Array.from(personSelect!.options).map((o) => o.value);
+    expect(personOptions).toEqual(['', 'Ana', 'Bruno']);
+
+    const categorySelect = document.getElementById('loan-category') as HTMLSelectElement | null;
+    expect(categorySelect).toBeTruthy();
+    const categoryNames = Array.from(categorySelect!.options).map((o) => o.textContent?.trim());
+    expect(categoryNames).toContain('Pessoal');
+    expect(categoryNames).toContain('Viagem');
+    expect(categoryNames).toContain('Alimentação');
+    expect(categoryNames).toContain('Moradia');
+  });
 });

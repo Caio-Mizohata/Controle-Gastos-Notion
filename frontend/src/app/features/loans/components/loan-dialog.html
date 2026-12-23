@@ -32,13 +32,18 @@
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div hlmField>
           <label hlmFieldLabel for="loan-person">Pessoa</label>
-          <input
-            hlmInput
-            id="loan-person"
-            type="text"
-            placeholder="Ex.: Ana"
-            [formField]="loanForm.person"
-          />
+          <hlm-native-select
+            selectId="loan-person"
+            class="w-full"
+            [value]="model().person"
+            [forceInvalid]="showErrors() && loanForm.person().invalid()"
+            (valueChange)="onPersonChange($event)"
+          >
+            <option hlmNativeSelectOption value="">Selecione uma pessoa</option>
+            @for (person of personOptions(); track person) {
+              <option hlmNativeSelectOption [value]="person">{{ person }}</option>
+            }
+          </hlm-native-select>
           @if (showErrors() && loanForm.person().errors().length > 0) {
             <hlm-field-error>{{ loanForm.person().errors()[0].message }}</hlm-field-error>
           }
@@ -90,7 +95,10 @@
             [forceInvalid]="showErrors() && loanForm.categoryId().invalid()"
             (valueChange)="onCategoryChange($event)"
           >
-            @for (cat of categoriesStore.loanCategories(); track cat.id) {
+            @if (categoryOptions().length === 0) {
+              <option hlmNativeSelectOption value="">Nenhuma categoria disponível</option>
+            }
+            @for (cat of categoryOptions(); track cat.id) {
               <option hlmNativeSelectOption [value]="cat.id">{{ cat.name }}</option>
             }
           </hlm-native-select>
