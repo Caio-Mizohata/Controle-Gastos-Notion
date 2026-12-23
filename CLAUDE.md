@@ -1,0 +1,108 @@
+# Controle-Gastos-Notion — mapa do projeto (leia ISTO primeiro)
+
+SaaS de finanças pessoais (valores em **centavos**, datas ISO `YYYY-MM-DD`, UI em pt-BR).
+Backend ASP.NET Core minimal API + Dapper/Npgsql (Postgres `Notion_Financeiro`) · Frontend Angular 22 + Tailwind 4 + spartan/ui · Vitest.
+
+Repositório: `https://github.com/Caio-Mizohata/Controle-Gastos-Notion` (branch `main`).
+
+## Como economizar tokens (regras para agentes)
+
+1. Use as tabelas abaixo para ir direto ao arquivo. **Não** liste/leia diretórios inteiros. Antes de mexer no backend leia `backend/CLAUDE.md` (**o banco tem dados reais**); no frontend, `frontend/CLAUDE.md`.
+2. Nunca leia: `node_modules/`, `.nx/`, `bin/`, `obj/`, `Library/`, `backend/Library/`, `package-lock.json`, `frontend/libs/ui/**` (componentes spartan gerados; use só o `index.ts` para ver exports), `frontend/dist/`, `frontend/.angular/`, `.agents/skills/**` e `.claude/skills/**` (só abra o `SKILL.md` da skill relevante, e a `references/*.md` exata).
+3. Use `grep -n` / ranges de linhas (`offset`/`limit`) em arquivos maiores (`NotionPageParser.cs` ~470 linhas, `NotionApiClient.cs` ~280, `TransactionsRepository.cs` ~240, `NotionEndpoints.cs` ~230, `DashboardRepository.cs` ~200).
+4. Mudou rota, endpoint, store ou componente compartilhado? **Atualize este mapa.**
+
+## Comandos
+
+| O quê | Comando |
+|---|---|
+| Frontend dev (proxy `/api` → `localhost:5130`) | `cd frontend && npm start` |
+| Frontend desktop dev / build / dist (Electron) | `cd frontend && npm run desktop:dev` / `desktop:build` / `desktop:dist` |
+| Frontend testes / build | `cd frontend && npm test` / `npm run build` |
+| Backend run | `cd backend/src/ControleGastos.Api && dotnet run` (porta 5130) |
+| Backend testes | `cd backend && dotnet test` |
+| Config backend | copiar `backend/.env.example` → `backend/.env` (`DB_HOST/PORT/NAME/USER/PASSWORD` ou `ConnectionStrings__NotionFinanceiro`). Nunca commitar `.env` |
+
+`package.json`/`tsconfig.json` na raiz e `backend/src/server.ts` (deletado) são resquício do protótipo Node/Notion; ignore.
+
+## Backend — `backend/src/ControleGastos.Api/`
+
+Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Repository.cs` (interface + SQL Dapper) e `<X>Endpoints.cs` (rotas); `Transactions` tem também `TransactionRequestValidator.cs` e `Notion` separa `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` e `NotionSyncService.cs`. `Program.cs` (~100 linhas): logging JSON, DI (singletons: conexão, SecretProtector, AppStateStore, PasswordHasher; scoped: repositórios, `INotionApiClient`, `INotionSyncService`), HttpClient `"Notion"`, CORS, `RequestLoggingMiddleware`, grupo `/api`, `/api/health`.
+
+| Endpoint | Arquivo | Notas |
+|---|---|---|
+| `GET /api/health` | `Program.cs` | estado do banco |
+| `GET/POST /api/transactions`, `PUT/DELETE /api/transactions/{id}` | `Features/Transactions/TransactionsEndpoints.cs` | GET filtros: `search,start,end,type,category,bank,limit,offset`; contratos em `TransactionContracts.cs`, SQL em `TransactionsRepository.cs`, validação em `TransactionRequestValidator.cs` |
+| `GET /api/categories`, `GET /api/categories/summary?start&end` | `Features/Categories/CategoriesEndpoints.cs` | só leitura; `summary` ainda não é usado pelo frontend |
+| `GET /api/dashboard/summary?referenceDate&monthStartDay` | `Features/Dashboard/DashboardEndpoints.cs` | série mensal + breakdown por categoria (`DashboardRepository.cs`) |
+| `GET /api/loans` | `Features/Loans/LoansEndpoints.cs` | `EmptyLoansRepository` (stub, retorna vazio) |
+| `GET/PUT /api/settings`, `PUT /api/settings/password` | `Features/Settings/SettingsEndpoints.cs` | perfil/preferências/status Notion; senha com `IPasswordHasher` |
+| `POST /api/integrations/notion/test`, `POST /api/integrations/notion/connect`, `DELETE /api/integrations/notion`, `POST /api/integrations/notion/databases`, `PUT /api/integrations/notion/database`, `GET /api/integrations/notion/databases/{id}/properties`, `PUT /api/integrations/notion/mapping`, `POST /api/sync/notion/pull` | `Features/Notion/NotionEndpoints.cs` | `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` (mapeamento por ID), `NotionSyncService.cs`; token protegido por `SecretProtector` |
+
+Infra compartilhada (`Common/`):
+- `Data/DatabaseConnectionFactory.cs` — `IDatabaseConnectionFactory` / `NpgsqlConnectionFactory`, health.
+- `Data/DotEnvLoader.cs` — carrega `backend/.env`.
+- `Data/PeriodCalculator.cs` — `PeriodRange`, período por `monthStartDay`.
+- `Data/DomainMappers.cs` — mapeamento de tipos de domínio (centavos, tipo, categoria, banco).
+- `Logging/RequestLoggingMiddleware.cs` — 1 linha JSON por requisição (`Method`, `Route`, `StatusCode`, `ElapsedMs`, `TraceId`).
+- `Security/AppStateStore.cs` (estado persistido em arquivo) · `Security/SecretProtector.cs` (DataProtection p/ token Notion).
+
+Testes: `backend/tests/ControleGastos.Api.Tests/` — `HealthEndpointsTests`, `ReadEndpointsTests`, `TransactionsWriteEndpointsTests`, `SettingsAndNotionEndpointsTests`, `PeriodCalculatorTests`, `RoutesCatalogTests`, `NotionPullTests`, `RequestLoggingTests`, `NotionColumnMappingTests`.
+Schema inicial: `backend/database/schema.sql`.
+Config: `appsettings*.json`, `Properties/launchSettings.json`, `ControleGastos.Api.http` (requests de exemplo).
+
+**Gaps backend↔frontend**: ainda faltam no backend `POST/PUT/DELETE` de loans (só `GET`, repositório stub) e de categories (só `GET`). O frontend já chama essas rotas, então criar/editar/excluir empréstimo e categoria falha contra a API real; além disso o backend só devolve categorias `scope: 'transaction'`, e as telas de empréstimo esperam `'loan'`. Os testes do frontend mockam o HTTP e não pegam isso. Confira `grep -rn "Map\(Get\|Post\|Put\|Delete\)" backend/src` antes de assumir.
+
+## Frontend — `frontend/src/app/`
+
+Bootstrap: `main.ts` → `app.ts`/`app.html` → `app.config.ts` (providers, HttpClient + interceptor) → `app.routes.ts` (todas as rotas lazy).
+
+| Rota | Componente (`features/<pasta>/<nome>.{ts,html,spec.ts}`) |
+|---|---|
+| `/` | `dashboard/dashboard` (Visão geral) |
+| `/movimentacoes` | `transactions/transactions` |
+| `/receitas` | `income/income` |
+| `/despesas` | `expenses/expenses` |
+| `/emprestimos` | `loans/loans` + `loans/components/loan-dialog` |
+| `/categorias` | `categories/categories` + `categories/components/category-dialog` |
+| `/configuracoes` | `settings/settings` |
+
+**Layout** (`layout/`): `shell`, `header`, `sidebar`, `navigation.ts` (itens do menu).
+**Shared** (`shared/`, barrel `index.ts`): `app-page-header`, `app-summary-card`, `app-transactions-table`, `app-transaction-dialog`, `app-notice-dialog`, `app-confirm-dialog` (toda exclusão passa por ele, via `pendingRemoval` na tela), `app-load-error` (falha de leitura + tentar de novo), `app-bar-chart`, `app-donut-chart` (máx. 5 fatias; o resto vira "Outras"), `app-line-chart`, `app-ranking-chart`, `app-calendar-heatmap`, `app-chart-tooltip` (mini card ao passar o mouse em barras, rosca e calendário; a linha tem o seu no próprio HTML), `app-period-picker` (mês anterior/próximo). Eixos, rótulos e largura dos gráficos SVG: `chart-utils.ts`.
+
+**Core** (`core/`):
+- `models/` — `transaction`, `category`, `loan`, `settings`, `bank` (+ `index.ts`). Tipos `Create*Input` ficam aqui.
+- `http/` — `api-client.ts` (escritas; 1 método por endpoint; as leituras reativas usam `httpResource` dentro dos stores), `api-config.ts` (base URL), `api-error.interceptor.ts`.
+- `data/` — stores com signals, um por domínio: `transactions-store` (inclui totais mensais/gasto por categoria), `categories-store`, `loans-store` (totais por pessoa, `togglePaid`), `dashboard-store` (mês exibido na Visão geral, sem alterar a data de referência global), `insights-store` (ritmo, ranking, calendário e maiores gastos da Visão geral, no mês do `dashboard-store`; cálculos puros em `insights.ts`), `settings-store` (período de referência, `monthStartDay`), `notion-integration`. Todos têm `reload()`; add/update/remove são async.
+- `format/` — `money.ts` (`formatCurrency`, máscara↔centavos, `CurrencyCentsPipe`), `date.ts` (`getPeriodRange`, `getLastNPeriods`, `listPeriodDays`, `IsoDatePipe`).
+
+Testes: `*.spec.ts` ao lado do arquivo; helper em `testing/http-test-helpers.ts`.
+Estilo/tema: `src/styles.css` (tokens de cor Tailwind), `src/index.html`.
+Ícone: `public/favicon.ico` (web), `electron/icon.ico` (Windows) e `electron/icon.icns` (macOS — `package.json` → `build.mac.icon` e `electron/main.cjs`); manter iguais.
+
+**Desktop** (`frontend/electron/`): `main.cjs` (janela, protocolo `app://` com proxy de `/api`, `electron-updater`), `preload.cjs` (expõe `window.desktop`), `dev.cjs` (sobe Angular + Electron). A tela de atualização fica em `features/settings/settings.*` (`isDesktop`).
+**Release**: tag `v*` dispara `.github/workflows/release-desktop.yml` (só Windows), que publica no GitHub Releases do repositório em `frontend/package.json` → `build.publish`. Passo a passo no `README.md`.
+
+**UI spartan/ui**: `frontend/libs/ui/<comp>/src/index.ts`, importado via alias `@spartan-ng/helm/<comp>` (em `frontend/tsconfig.json`). Instalados: badge, button, card, chart, dialog, empty, field, input, label, native-select, select, separator, sheet, sidebar, skeleton, sonner, spinner, switch, table, toggle, toggle-group, tooltip, utils. Para adicionar: `ng g @spartan-ng/cli:ui <nome>` (config `frontend/components.json`).
+
+## Convenções (resumo; detalhes só se necessário)
+
+- Angular 22: standalone (não declarar `standalone: true`), OnPush é default, signals (`input()/output()/model()/computed()`), `@if/@for`, `inject()`, Signal Forms para forms novos, sem `ngClass/ngStyle`, sem `@HostBinding/@HostListener`, rotas lazy. Regras completas: `frontend/CLAUDE.md`.
+- Skills completas: `.agents/skills/{angular-developer,spartan,frontend-design}/SKILL.md`.
+- Dinheiro sempre em centavos (int); formatar só na borda (pipes/`formatCurrency`).
+- Transferências entre contas próprias contam como receita/despesa em todos os totais. Excluí-las exige mudar `DashboardRepository.cs` e `core/data/insights.ts` juntos.
+- Banco `Notion_Financeiro`: seguir as regras de segurança em `backend/CLAUDE.md` antes de qualquer escrita SQL.
+
+## Onde procurar (atalhos)
+
+| Tarefa | Comece em |
+|---|---|
+| Novo campo em transação | `TransactionContracts.cs` + `TransactionsRepository.cs` → `core/models/transaction.model.ts` → `transactions-store.ts` → `shared/transaction-dialog.*` |
+| Nova tela | `app.routes.ts` + `layout/navigation.ts` + nova pasta em `features/` |
+| Novo endpoint | `Features/<X>/…Endpoints.cs` + registrar `Map…` em `Program.cs` + método em `api-client.ts` + store |
+| Bug de período/mês | `Common/Data/PeriodCalculator.cs` ↔ `core/format/date.ts` (devem ficar equivalentes) |
+| Sync Notion (mapeamento de propriedades) | `Features/Notion/NotionPageParser.cs` (`SuggestMapping`, `ParsePage`) |
+| Mapeamento banco ↔ API (tipo, centavos, categoria) | `backend/CLAUDE.md` → `DomainMappers` |
+| Gráfico | `shared/*-chart.*`, `shared/calendar-heatmap.*`, `shared/chart-utils.ts`; cálculos em `core/data/insights.ts` |
+| Release / atualização do desktop | `.github/workflows/release-desktop.yml`, `frontend/package.json` (`build`), `frontend/electron/main.cjs` (`registerUpdateHandlers`) |
+| Config Notion | `settings/settings.*`, `core/data/notion-integration.ts`, `Features/Notion/NotionEndpoints.cs`, `Security/SecretProtector.cs` |

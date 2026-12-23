@@ -1,0 +1,48 @@
+<div class="flex flex-col gap-3">
+  <div class="grid grid-cols-7 gap-1 text-center text-xs text-muted-foreground" aria-hidden="true">
+    @for (weekday of weekdays; track weekday) {
+      <span>{{ weekday }}</span>
+    }
+  </div>
+
+  <div
+    #grid
+    class="relative grid grid-cols-7 gap-1"
+    (mouseleave)="tooltip.set(null)"
+    role="group"
+    [attr.aria-label]="ariaLabel()"
+    (keydown)="moveFocus($event)"
+  >
+    @for (cell of cells(); track cell.date; let index = $index) {
+      <button
+        #button
+        type="button"
+        class="h-9 rounded-sm text-xs tabular-nums outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+        [style.grid-column-start]="cell.column"
+        [style.background-color]="cell.level.background"
+        [style.color]="cell.level.text"
+        [attr.aria-label]="cell.description"
+        [attr.tabindex]="index === activeIndex() ? 0 : -1"
+        (focus)="activeIndex.set(index)"
+        (mouseenter)="showTooltip(index, button, grid)"
+        (click)="activeIndex.set(index)"
+      >
+        {{ cell.day }}
+      </button>
+    }
+    @if (tooltip(); as data) {
+      <app-chart-tooltip [data]="data" />
+    }
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+    <span class="font-medium text-foreground tabular-nums">{{ activeDescription() }}</span>
+    <div class="flex items-center gap-1" aria-hidden="true">
+      <span class="me-1">menos</span>
+      @for (level of levels; track level.background) {
+        <span class="size-3 rounded-xs" [style.background-color]="level.background"></span>
+      }
+      <span class="ms-1">mais</span>
+    </div>
+  </div>
+</div>

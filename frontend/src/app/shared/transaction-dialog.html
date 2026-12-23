@@ -1,0 +1,131 @@
+<hlm-dialog
+  [state]="open() ? 'open' : 'closed'"
+  (stateChanged)="onDialogStateChange($event)"
+>
+  <hlm-dialog-content *hlmDialogPortal="let ctx" class="sm:max-w-[460px]">
+    <hlm-dialog-header>
+      <h2 hlmDialogTitle>{{ dialogTitle() }}</h2>
+      <p hlmDialogDescription>{{ dialogDescription() }}</p>
+    </hlm-dialog-header>
+
+    <form class="flex flex-col gap-4" (submit)="onSubmit($event)" novalidate>
+      @if (!fixedType()) {
+        <div hlmField>
+          <span hlmFieldLabel>Tipo</span>
+          <hlm-toggle-group
+            type="single"
+            variant="outline"
+            class="grid w-full grid-cols-2"
+            [value]="model().type"
+            (valueChange)="onTypeChange($event)"
+          >
+            <button type="button" hlmToggleGroupItem value="expense" class="flex-1">
+              Despesa
+            </button>
+            <button type="button" hlmToggleGroupItem value="income" class="flex-1">
+              Receita
+            </button>
+          </hlm-toggle-group>
+        </div>
+      }
+
+      <div hlmField>
+        <label hlmFieldLabel for="tx-title">Transação</label>
+        <input
+          hlmInput
+          id="tx-title"
+          type="text"
+          placeholder="Ex.: Supermercado do mês"
+          [formField]="txForm.title"
+        />
+        @if (showErrors() && txForm.title().errors().length > 0) {
+          <hlm-field-error>{{ txForm.title().errors()[0].message }}</hlm-field-error>
+        }
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div hlmField>
+          <label hlmFieldLabel for="tx-amount">Valor (R$)</label>
+          <input
+            hlmInput
+            id="tx-amount"
+            type="text"
+            inputmode="numeric"
+            placeholder="0,00"
+            class="tabular-nums"
+            [value]="amountDisplay()"
+            (input)="onAmountInput($event)"
+            (blur)="amountTouched.set(true)"
+            [attr.aria-invalid]="
+              (showErrors() || amountTouched()) && txForm.amountCents().invalid() ? 'true' : null
+            "
+          />
+          @if ((showErrors() || amountTouched()) && txForm.amountCents().errors().length > 0) {
+            <hlm-field-error>{{ txForm.amountCents().errors()[0].message }}</hlm-field-error>
+          }
+        </div>
+
+        <div hlmField>
+          <label hlmFieldLabel for="tx-date">Data</label>
+          <input
+            hlmInput
+            id="tx-date"
+            type="date"
+            class="tabular-nums"
+            [formField]="txForm.date"
+          />
+          @if (showErrors() && txForm.date().errors().length > 0) {
+            <hlm-field-error>{{ txForm.date().errors()[0].message }}</hlm-field-error>
+          }
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div hlmField>
+          <label hlmFieldLabel for="tx-category">Categoria</label>
+          <hlm-native-select
+            selectId="tx-category"
+            class="w-full"
+            [value]="model().categoryId"
+            [forceInvalid]="showErrors() && txForm.categoryId().invalid()"
+            (valueChange)="onCategoryChange($event)"
+          >
+            @for (cat of availableCategories(); track cat.id) {
+              <option hlmNativeSelectOption [value]="cat.id">{{ cat.name }}</option>
+            }
+          </hlm-native-select>
+          @if (showErrors() && txForm.categoryId().errors().length > 0) {
+            <hlm-field-error>{{ txForm.categoryId().errors()[0].message }}</hlm-field-error>
+          }
+        </div>
+
+        <div hlmField>
+          <label hlmFieldLabel for="tx-bank">Banco</label>
+          <hlm-native-select
+            selectId="tx-bank"
+            class="w-full"
+            [value]="model().bank"
+            [forceInvalid]="showErrors() && txForm.bank().invalid()"
+            (valueChange)="onBankChange($event)"
+          >
+            @for (bank of banks; track bank) {
+              <option hlmNativeSelectOption [value]="bank">{{ bank }}</option>
+            }
+          </hlm-native-select>
+          @if (showErrors() && txForm.bank().errors().length > 0) {
+            <hlm-field-error>{{ txForm.bank().errors()[0].message }}</hlm-field-error>
+          }
+        </div>
+      </div>
+
+      <hlm-dialog-footer class="pt-2">
+        <button type="button" hlmBtn variant="outline" (click)="close()">
+          Cancelar
+        </button>
+        <button type="submit" hlmBtn>
+          {{ submitLabel() }}
+        </button>
+      </hlm-dialog-footer>
+    </form>
+  </hlm-dialog-content>
+</hlm-dialog>

@@ -1,0 +1,161 @@
+<hlm-dialog
+  [state]="open() ? 'open' : 'closed'"
+  (stateChanged)="onDialogStateChange($event)"
+>
+  <hlm-dialog-content *hlmDialogPortal="let ctx" class="sm:max-w-[480px]">
+    <hlm-dialog-header>
+      <h2 hlmDialogTitle>{{ editing() ? 'Editar empréstimo' : 'Novo empréstimo' }}</h2>
+      <p hlmDialogDescription>
+        {{
+          editing()
+            ? 'Atualize os dados do empréstimo selecionado.'
+            : 'Registre um valor emprestado para acompanhar o reembolso.'
+        }}
+      </p>
+    </hlm-dialog-header>
+
+    <form class="flex flex-col gap-4" (submit)="onSubmit($event)" novalidate>
+      <div hlmField>
+        <label hlmFieldLabel for="loan-description">Despesa</label>
+        <input
+          hlmInput
+          id="loan-description"
+          type="text"
+          placeholder="Ex.: Ingressos do show"
+          [formField]="loanForm.description"
+        />
+        @if (showErrors() && loanForm.description().errors().length > 0) {
+          <hlm-field-error>{{ loanForm.description().errors()[0].message }}</hlm-field-error>
+        }
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div hlmField>
+          <label hlmFieldLabel for="loan-person">Pessoa</label>
+          <input
+            hlmInput
+            id="loan-person"
+            type="text"
+            placeholder="Ex.: Ana"
+            [formField]="loanForm.person"
+          />
+          @if (showErrors() && loanForm.person().errors().length > 0) {
+            <hlm-field-error>{{ loanForm.person().errors()[0].message }}</hlm-field-error>
+          }
+        </div>
+
+        <div hlmField>
+          <label hlmFieldLabel for="loan-amount">Valor (R$)</label>
+          <input
+            hlmInput
+            id="loan-amount"
+            type="text"
+            inputmode="numeric"
+            placeholder="0,00"
+            class="tabular-nums"
+            [value]="amountDisplay()"
+            (input)="onAmountInput($event)"
+            (blur)="amountTouched.set(true)"
+            [attr.aria-invalid]="
+              (showErrors() || amountTouched()) && loanForm.amountCents().invalid() ? 'true' : null
+            "
+          />
+          @if ((showErrors() || amountTouched()) && loanForm.amountCents().errors().length > 0) {
+            <hlm-field-error>{{ loanForm.amountCents().errors()[0].message }}</hlm-field-error>
+          }
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div hlmField>
+          <label hlmFieldLabel for="loan-date">Data</label>
+          <input
+            hlmInput
+            id="loan-date"
+            type="date"
+            class="tabular-nums"
+            [formField]="loanForm.date"
+          />
+          @if (showErrors() && loanForm.date().errors().length > 0) {
+            <hlm-field-error>{{ loanForm.date().errors()[0].message }}</hlm-field-error>
+          }
+        </div>
+
+        <div hlmField>
+          <label hlmFieldLabel for="loan-category">Categoria</label>
+          <hlm-native-select
+            selectId="loan-category"
+            class="w-full"
+            [value]="model().categoryId"
+            [forceInvalid]="showErrors() && loanForm.categoryId().invalid()"
+            (valueChange)="onCategoryChange($event)"
+          >
+            @for (cat of categoriesStore.loanCategories(); track cat.id) {
+              <option hlmNativeSelectOption [value]="cat.id">{{ cat.name }}</option>
+            }
+          </hlm-native-select>
+          @if (showErrors() && loanForm.categoryId().errors().length > 0) {
+            <hlm-field-error>{{ loanForm.categoryId().errors()[0].message }}</hlm-field-error>
+          }
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div hlmField>
+          <label hlmFieldLabel for="loan-method">Pagamento</label>
+          <hlm-native-select
+            selectId="loan-method"
+            class="w-full"
+            [value]="model().paymentMethod"
+            (valueChange)="onPaymentMethodChange($event)"
+          >
+            @for (method of paymentMethods; track method) {
+              <option hlmNativeSelectOption [value]="method">
+                {{ paymentMethodLabels[method] }}
+              </option>
+            }
+          </hlm-native-select>
+        </div>
+
+        <div hlmField>
+          <label hlmFieldLabel for="loan-bank">Banco</label>
+          <hlm-native-select
+            selectId="loan-bank"
+            class="w-full"
+            [value]="model().bank"
+            (valueChange)="onBankChange($event)"
+          >
+            @for (bank of banks; track bank) {
+              <option hlmNativeSelectOption [value]="bank">{{ bank }}</option>
+            }
+          </hlm-native-select>
+        </div>
+      </div>
+
+      <div hlmField>
+        <span hlmFieldLabel>Situação</span>
+        <hlm-toggle-group
+          type="single"
+          variant="outline"
+          class="grid w-full grid-cols-2"
+          [value]="model().paid ? 'paid' : 'open'"
+          (valueChange)="onStatusChange($event)"
+        >
+          <button type="button" hlmToggleGroupItem value="open" class="flex-1">
+            Não pago
+          </button>
+          <button type="button" hlmToggleGroupItem value="paid" class="flex-1">
+            Pago
+          </button>
+        </hlm-toggle-group>
+      </div>
+
+      <hlm-dialog-footer class="pt-2">
+        <button type="button" hlmBtn variant="outline" (click)="close()">Cancelar</button>
+        <button type="submit" hlmBtn>
+          {{ editing() ? 'Salvar alterações' : 'Salvar empréstimo' }}
+        </button>
+      </hlm-dialog-footer>
+    </form>
+  </hlm-dialog-content>
+</hlm-dialog>

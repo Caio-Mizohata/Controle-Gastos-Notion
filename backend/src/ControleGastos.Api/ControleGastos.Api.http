@@ -1,0 +1,11 @@
+@ControleGastos.Api_HostAddress = http://localhost:5130
+
+GET {{ControleGastos.Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+
+###
+
+GET {{ControleGastos.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

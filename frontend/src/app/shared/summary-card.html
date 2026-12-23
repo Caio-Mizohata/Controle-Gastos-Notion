@@ -1,0 +1,36 @@
+<section hlmCard [class]="cardClass()">
+  <div hlmCardHeader>
+    <p [class]="labelClass()">{{ label() }}</p>
+  </div>
+  <div hlmCardContent class="flex flex-col gap-1">
+    @if (loading()) {
+      <div hlmSkeleton class="h-8 w-36" aria-label="Carregando"></div>
+    } @else {
+      <p class="text-[28px] leading-tight font-bold tracking-tight tabular-nums">
+        {{ failed() ? '—' : value() }}
+      </p>
+      @if (failed()) {
+        <p [class]="subtitleClass()">Não foi possível carregar.</p>
+      } @else if (subtitle()) {
+        <p [class]="subtitleClass()">{{ subtitle() }}</p>
+      }
+      @if (!failed() && sparklinePoints()) {
+        <svg
+          viewBox="0 0 100 28"
+          preserveAspectRatio="none"
+          class="mt-2 h-7 w-full opacity-70"
+          aria-hidden="true"
+        >
+          <polyline
+            [attr.points]="sparklinePoints()"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linejoin="round"
+            vector-effect="non-scaling-stroke"
+          />
+        </svg>
+      }
+    }
+  </div>
+</section>

@@ -1,0 +1,9 @@
+<div hlmEmpty class="py-10" role="alert">
+  <div hlmEmptyHeader>
+    <h3 hlmEmptyTitle>{{ title() }}</h3>
+    <p hlmEmptyDescription>Verifique se o servidor está no ar e tente novamente.</p>
+  </div>
+  <button type="button" hlmBtn variant="outline" size="sm" (click)="retry.emit()">
+    Tentar novamente
+  </button>
+</div>

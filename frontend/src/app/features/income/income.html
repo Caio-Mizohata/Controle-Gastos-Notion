@@ -1,0 +1,94 @@
+<section class="flex flex-col gap-5">
+  <app-page-header
+    title="Receitas"
+    description="Acompanhamento de entradas mensais e histórico dos últimos 6 meses."
+  >
+    <button type="button" hlmBtn (click)="openCreateDialog()">
+      <ng-icon name="lucidePlus" />
+      <span>Nova receita</span>
+    </button>
+  </app-page-header>
+
+  <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+    <app-summary-card
+      [loading]="transactionsStore.loading()"
+      [failed]="!!transactionsStore.error()"
+      label="Total do mês"
+      [value]="transactionsStore.currentPeriodIncomeCents() | currencyCents"
+      [subtitle]="settingsStore.currentPeriod().label"
+    />
+    <app-summary-card
+      [loading]="transactionsStore.loading()"
+      [failed]="!!transactionsStore.error()"
+      label="Média mensal"
+      [value]="transactionsStore.sixMonthAverageIncomeCents() | currencyCents"
+      subtitle="Últimos 6 meses"
+    />
+  </div>
+
+  <section hlmCard class="rounded-2xl shadow-none">
+    <div hlmCardHeader class="pb-3">
+      <h2 hlmCardTitle class="text-base font-semibold">Receitas nos últimos 6 meses</h2>
+    </div>
+    <div hlmCardContent>
+      <app-bar-chart
+        [data]="sixMonthChartData()"
+        primaryLabel="Receitas"
+        ariaLabel="Evolução mensal de receitas nos últimos 6 meses"
+      />
+    </div>
+  </section>
+
+  <section hlmCard class="rounded-2xl shadow-none">
+    <div
+      hlmCardHeader
+      class="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <h2 hlmCardTitle class="text-base font-semibold">Lançamentos de receita</h2>
+
+      <div class="w-full sm:w-52">
+        <label for="income-period" class="sr-only">Período</label>
+        <hlm-native-select
+          selectId="income-period"
+          class="w-full"
+          [value]="selectedPeriodKey()"
+          (valueChange)="selectedPeriodKey.set($event ?? 'all')"
+        >
+          <option hlmNativeSelectOption value="all">Todos os períodos</option>
+          @for (period of periodOptions(); track period.start) {
+            <option hlmNativeSelectOption [value]="period.start">{{ period.label }}</option>
+          }
+        </hlm-native-select>
+      </div>
+    </div>
+    <div hlmCardContent class="flex flex-col gap-4">
+      <app-transactions-table
+        [transactions]="incomeTransactions()"
+        [categories]="categoriesStore.categoryById()"
+        [loading]="transactionsStore.loading()"
+        [failed]="!!transactionsStore.error()"
+        (retry)="transactionsStore.reload()"
+        [showTypeColumn]="false"
+        emptyTitle="Nenhuma receita registrada"
+        emptyDescription="Adicione uma nova receita para acompanhar suas entradas."
+        (edit)="openEditDialog($event)"
+        (remove)="pendingRemoval.set($event)"
+      />
+    </div>
+  </section>
+
+  <app-transaction-dialog
+    [(open)]="dialogOpen"
+    fixedType="income"
+    [editing]="editingTransaction()"
+    (saved)="handleSaved($event)"
+  />
+
+  <app-confirm-dialog
+    [open]="pendingRemoval() !== null"
+    title="Excluir receita?"
+    [message]="'“' + pendingRemoval()?.title + '” será apagada de forma permanente.'"
+    (confirmed)="confirmRemoval()"
+    (cancelled)="pendingRemoval.set(null)"
+  />
+</section>

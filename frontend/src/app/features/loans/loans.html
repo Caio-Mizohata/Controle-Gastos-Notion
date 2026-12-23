@@ -1,0 +1,313 @@
+<section class="flex flex-col gap-5">
+  <app-page-header
+    title="Empréstimos"
+    description="Acompanhe valores em aberto e quitados por pessoa."
+  >
+    <button type="button" hlmBtn (click)="openCreateDialog()">
+      <ng-icon name="lucidePlus" />
+      <span>Novo empréstimo</span>
+    </button>
+  </app-page-header>
+
+  <section hlmCard class="rounded-2xl shadow-none">
+    <div hlmCardContent class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+      <div class="relative">
+        <label for="loan-search" class="sr-only">Buscar empréstimo</label>
+        <ng-icon
+          name="lucideSearch"
+          aria-hidden="true"
+          class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[length:--spacing(4)] text-muted-foreground"
+        />
+        <input
+          hlmInput
+          id="loan-search"
+          type="search"
+          placeholder="Despesa ou pessoa..."
+          class="ps-8"
+          [value]="searchQuery()"
+          (input)="onSearchInput($event)"
+        />
+      </div>
+
+      <div>
+        <label for="loan-filter-period" class="sr-only">Período</label>
+        <hlm-native-select
+          selectId="loan-filter-period"
+          class="w-full"
+          [value]="selectedPeriodKey()"
+          (valueChange)="selectedPeriodKey.set($event ?? 'all')"
+        >
+          <option hlmNativeSelectOption value="all">Todos os períodos</option>
+          @for (period of periodOptions(); track period.start) {
+            <option hlmNativeSelectOption [value]="period.start">{{ period.label }}</option>
+          }
+        </hlm-native-select>
+      </div>
+
+      <div>
+        <label for="loan-filter-person" class="sr-only">Pessoa</label>
+        <hlm-native-select
+          selectId="loan-filter-person"
+          class="w-full"
+          [value]="selectedPerson()"
+          (valueChange)="selectedPerson.set($event ?? 'all')"
+        >
+          <option hlmNativeSelectOption value="all">Todas as pessoas</option>
+          @for (person of loansStore.people(); track person) {
+            <option hlmNativeSelectOption [value]="person">{{ person }}</option>
+          }
+        </hlm-native-select>
+      </div>
+
+      <div>
+        <label for="loan-filter-status" class="sr-only">Situação</label>
+        <hlm-native-select
+          selectId="loan-filter-status"
+          class="w-full"
+          [value]="selectedStatus()"
+          (valueChange)="selectedStatus.set($event ?? 'all')"
+        >
+          <option hlmNativeSelectOption value="all">Todas as situações</option>
+          <option hlmNativeSelectOption value="open">Não pago</option>
+          <option hlmNativeSelectOption value="paid">Pago</option>
+        </hlm-native-select>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <label for="loan-filter-bank" class="sr-only">Banco</label>
+        <hlm-native-select
+          selectId="loan-filter-bank"
+          class="w-full"
+          [value]="selectedBank()"
+          (valueChange)="selectedBank.set($event ?? 'all')"
+        >
+          <option hlmNativeSelectOption value="all">Todos os bancos</option>
+          @for (bank of banks; track bank) {
+            <option hlmNativeSelectOption [value]="bank">{{ bank }}</option>
+          }
+        </hlm-native-select>
+
+        @if (hasActiveFilters()) {
+          <button
+            type="button"
+            hlmBtn
+            variant="outline"
+            size="icon-sm"
+            aria-label="Limpar filtros"
+            (click)="resetFilters()"
+          >
+            <ng-icon name="lucideRotateCcw" />
+          </button>
+        }
+      </div>
+    </div>
+  </section>
+
+  <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+    <app-summary-card
+      label="Total em aberto"
+      [value]="filteredOpenTotalCents() | currencyCents"
+      [subtitle]="filteredOpenCount() + ' empréstimo(s) pendente(s)'"
+      [loading]="loansStore.loading()"
+      [failed]="!!loansStore.error()"
+      variant="highlight"
+    />
+
+    @if (filteredOpenByPerson().length > 0) {
+      <section hlmCard class="gap-2 rounded-2xl shadow-none xl:col-span-2">
+        <div hlmCardHeader>
+          <h2 hlmCardTitle class="text-base font-semibold">Em aberto por pessoa</h2>
+        </div>
+        <div hlmCardContent>
+          <ul class="flex flex-col divide-y divide-border">
+            @for (entry of filteredOpenByPerson(); track entry.person) {
+              <li class="flex items-baseline justify-between gap-3 py-2 text-sm">
+                <span class="min-w-0 truncate font-medium">{{ entry.person }}</span>
+                <span class="flex shrink-0 items-baseline gap-3 tabular-nums">
+                  <span class="text-xs text-muted-foreground">{{ entry.count }} em aberto</span>
+                  <span class="w-28 text-end font-medium">
+                    {{ entry.totalCents | currencyCents }}
+                  </span>
+                </span>
+              </li>
+            }
+          </ul>
+        </div>
+      </section>
+    }
+  </div>
+
+  <section hlmCard class="rounded-2xl shadow-none">
+    <div hlmCardHeader class="pb-3">
+      <h2 hlmCardTitle class="text-base font-semibold">Lista de empréstimos</h2>
+    </div>
+    <div hlmCardContent>
+      @if (loansStore.error()) {
+        <app-load-error (retry)="loansStore.reload()" />
+      } @else if (filteredLoans().length === 0) {
+        <div hlmEmpty class="py-10">
+          <div hlmEmptyHeader>
+            <div hlmEmptyMedia variant="icon">
+              <ng-icon name="lucideHandshake" />
+            </div>
+            <h3 hlmEmptyTitle>Nenhum empréstimo encontrado</h3>
+            <p hlmEmptyDescription>
+              Ajuste os filtros ou registre um novo empréstimo para acompanhar os valores.
+            </p>
+          </div>
+        </div>
+      } @else {
+        <div class="hidden xl:block">
+          <div hlmTableContainer>
+            <table hlmTable>
+              <thead hlmTHead>
+                <tr hlmTr>
+                  <th hlmTh>Despesa</th>
+                  <th hlmTh>Pessoa</th>
+                  <th hlmTh>Categoria</th>
+                  <th hlmTh>Pagamento</th>
+                  <th hlmTh>Banco</th>
+                  <th hlmTh>Data</th>
+                  <th hlmTh>Situação</th>
+                  <th hlmTh class="text-end">Valor</th>
+                  <th hlmTh class="w-32 text-end">Ações</th>
+                </tr>
+              </thead>
+              <tbody hlmTBody>
+                @for (loan of filteredLoans(); track loan.id) {
+                  <tr hlmTr>
+                    <td hlmTd class="font-medium text-foreground">{{ loan.description }}</td>
+                    <td hlmTd class="text-foreground">{{ loan.person }}</td>
+                    <td hlmTd class="text-muted-foreground">{{ categoryName(loan.categoryId) }}</td>
+                    <td hlmTd class="text-muted-foreground">
+                      {{ paymentMethodLabels[loan.paymentMethod] }}
+                    </td>
+                    <td hlmTd class="text-muted-foreground">{{ loan.bank }}</td>
+                    <td hlmTd class="text-muted-foreground tabular-nums">
+                      {{ loan.date | isoDate }}
+                    </td>
+                    <td hlmTd>
+                      <span hlmBadge [variant]="loan.paid ? 'secondary' : 'default'">
+                        {{ loan.paid ? 'Pago' : 'Não pago' }}
+                      </span>
+                    </td>
+                    <td hlmTd class="text-end font-medium text-foreground tabular-nums">
+                      {{ loan.amountCents | currencyCents }}
+                    </td>
+                    <td hlmTd class="text-end">
+                      <div class="inline-flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          hlmBtn
+                          variant="ghost"
+                          size="icon-sm"
+                          [attr.aria-label]="
+                            (loan.paid ? 'Marcar como não pago: ' : 'Marcar como pago: ') +
+                            loan.description
+                          "
+                          (click)="togglePaid(loan)"
+                        >
+                          <ng-icon [name]="loan.paid ? 'lucideUndo2' : 'lucideCheck'" />
+                        </button>
+                        <button
+                          type="button"
+                          hlmBtn
+                          variant="ghost"
+                          size="icon-sm"
+                          [attr.aria-label]="'Editar ' + loan.description"
+                          (click)="openEditDialog(loan)"
+                        >
+                          <ng-icon name="lucidePencil" />
+                        </button>
+                        <button
+                          type="button"
+                          hlmBtn
+                          variant="ghost"
+                          size="icon-sm"
+                          [attr.aria-label]="'Excluir ' + loan.description"
+                          (click)="pendingRemoval.set(loan)"
+                        >
+                          <ng-icon name="lucideTrash2" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <ul class="flex flex-col divide-y divide-border xl:hidden">
+          @for (loan of filteredLoans(); track loan.id) {
+            <li class="flex flex-col gap-1 py-3">
+              <div class="flex items-baseline justify-between gap-3 text-sm font-medium">
+                <span class="min-w-0 truncate">{{ loan.description }}</span>
+                <span class="shrink-0 tabular-nums">{{ loan.amountCents | currencyCents }}</span>
+              </div>
+              <div
+                class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+              >
+                <span class="text-foreground">{{ loan.person }}</span>
+                <span class="tabular-nums">{{ loan.date | isoDate }}</span>
+                <span>{{ categoryName(loan.categoryId) }}</span>
+                <span>{{ paymentMethodLabels[loan.paymentMethod] }}</span>
+                <span>{{ loan.bank }}</span>
+              </div>
+              <div class="flex items-center justify-between gap-3">
+                <span hlmBadge [variant]="loan.paid ? 'secondary' : 'default'">
+                  {{ loan.paid ? 'Pago' : 'Não pago' }}
+                </span>
+                <div class="flex gap-1">
+                  <button
+                    type="button"
+                    hlmBtn
+                    variant="ghost"
+                    size="icon-sm"
+                    [attr.aria-label]="
+                      (loan.paid ? 'Marcar como não pago: ' : 'Marcar como pago: ') +
+                      loan.description
+                    "
+                    (click)="togglePaid(loan)"
+                  >
+                    <ng-icon [name]="loan.paid ? 'lucideUndo2' : 'lucideCheck'" />
+                  </button>
+                  <button
+                    type="button"
+                    hlmBtn
+                    variant="ghost"
+                    size="icon-sm"
+                    [attr.aria-label]="'Editar ' + loan.description"
+                    (click)="openEditDialog(loan)"
+                  >
+                    <ng-icon name="lucidePencil" />
+                  </button>
+                  <button
+                    type="button"
+                    hlmBtn
+                    variant="ghost"
+                    size="icon-sm"
+                    [attr.aria-label]="'Excluir ' + loan.description"
+                    (click)="pendingRemoval.set(loan)"
+                  >
+                    <ng-icon name="lucideTrash2" />
+                  </button>
+                </div>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  </section>
+
+  <app-loan-dialog [(open)]="dialogOpen" [editing]="editingLoan()" (saved)="handleSaved($event)" />
+
+  <app-confirm-dialog
+    [open]="pendingRemoval() !== null"
+    title="Excluir empréstimo?"
+    [message]="'“' + pendingRemoval()?.description + '” será apagado de forma permanente.'"
+    (confirmed)="confirmRemoval()"
+    (cancelled)="pendingRemoval.set(null)"
+  />
+</section>

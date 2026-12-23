@@ -1,0 +1,31 @@
+{
+  "name": "controle-gastos",
+  "version": "1.0.0",
+  "description": "SaaS de Gerenciamento de finanças com integração direta ao Notion",
+  "main": "dist/notion.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/notion.js",
+    "dev": "tsc && node dist/notion.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Caio-Mizohata/Controle-Gastos-Notion.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/Caio-Mizohata/Controle-Gastos-Notion/issues"
+  },
+  "homepage": "https://github.com/Caio-Mizohata/Controle-Gastos-Notion#readme",
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@notionhq/client": "^5.31.1",
+    "dotenv": "^18.0.10"
+  }
+}

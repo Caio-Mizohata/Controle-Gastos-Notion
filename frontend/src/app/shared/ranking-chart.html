@@ -1,0 +1,36 @@
+<div class="flex flex-col items-start gap-4">
+  <ol class="flex w-full flex-col gap-3" [attr.aria-label]="ariaLabel()">
+    @for (row of rows(); track row.id) {
+      <li class="flex flex-col gap-1 text-sm">
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="min-w-0 break-words text-foreground">{{ row.label }}</span>
+          <span class="shrink-0 font-medium text-foreground tabular-nums">{{ row.total }}</span>
+        </div>
+        <div class="h-2 w-full rounded-xs bg-muted" aria-hidden="true">
+          <div
+            class="h-full rounded-xs"
+            style="background-color: var(--chart-1)"
+            [style.width.%]="row.width"
+          ></div>
+        </div>
+        <div class="flex justify-between gap-3 text-xs text-muted-foreground tabular-nums">
+          <span>{{ row.percentage }}</span>
+          <span>{{ row.change }}</span>
+        </div>
+      </li>
+    }
+  </ol>
+
+  @if (canExpand()) {
+    <button
+      type="button"
+      hlmBtn
+      variant="outline"
+      size="sm"
+      [attr.aria-expanded]="expanded()"
+      (click)="toggle()"
+    >
+      {{ expanded() ? 'Ver menos' : 'Ver todas (' + data().length + ')' }}
+    </button>
+  }
+</div>

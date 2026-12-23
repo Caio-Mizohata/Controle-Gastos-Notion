@@ -1,0 +1,102 @@
+<section class="flex flex-col gap-5">
+  <app-page-header
+    title="Categorias"
+    [description]="'Gasto por categoria em ' + settingsStore.currentPeriod().label + '.'"
+  >
+    <button type="button" hlmBtn (click)="openCreateDialog()">
+      <ng-icon name="lucidePlus" />
+      <span>Nova categoria</span>
+    </button>
+  </app-page-header>
+
+  @if (categoriesStore.error()) {
+    <section hlmCard class="rounded-2xl shadow-none">
+      <div hlmCardContent>
+        <app-load-error (retry)="categoriesStore.reload()" />
+      </div>
+    </section>
+  } @else if (categoriesStore.loading()) {
+    <div hlmSkeleton class="h-64 w-full rounded-2xl" aria-label="Carregando categorias"></div>
+  } @else {
+    <div class="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+      @for (group of groups(); track group.title) {
+        <section hlmCard class="gap-2 rounded-2xl shadow-none">
+          <div hlmCardHeader>
+            <h2 hlmCardTitle class="text-base font-semibold">{{ group.title }}</h2>
+          </div>
+          <div hlmCardContent>
+            @if (group.rows.length === 0) {
+              <div hlmEmpty class="py-6">
+                <div hlmEmptyHeader>
+                  <h3 hlmEmptyTitle>Nenhuma categoria</h3>
+                  <p hlmEmptyDescription>Crie uma categoria para organizar este grupo.</p>
+                </div>
+              </div>
+            } @else {
+              <ul class="flex flex-col divide-y divide-border">
+                @for (row of group.rows; track row.category.id) {
+                  <li class="flex items-center gap-3 py-3">
+                    <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <div class="flex items-baseline justify-between gap-3 text-sm">
+                        <h3 class="min-w-0 truncate font-medium">{{ row.category.name }}</h3>
+                        <span class="shrink-0 font-semibold tabular-nums">
+                          {{ row.totalCents | currencyCents }}
+                        </span>
+                      </div>
+                      <div class="h-1.5 rounded-full bg-muted" aria-hidden="true">
+                        <div
+                          class="h-full rounded-full bg-primary"
+                          [style.width.%]="row.share"
+                        ></div>
+                      </div>
+                      <p class="text-xs text-muted-foreground tabular-nums">
+                        {{ row.share }}% do grupo, {{ row.count }} {{ group.countLabel }}
+                      </p>
+                    </div>
+
+                    <div class="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        hlmBtn
+                        variant="ghost"
+                        size="icon-sm"
+                        [attr.aria-label]="'Editar ' + row.category.name"
+                        (click)="openEditDialog(row.category)"
+                      >
+                        <ng-icon name="lucidePencil" />
+                      </button>
+                      <button
+                        type="button"
+                        hlmBtn
+                        variant="ghost"
+                        size="icon-sm"
+                        [attr.aria-label]="'Excluir ' + row.category.name"
+                        (click)="pendingRemoval.set(row.category)"
+                      >
+                        <ng-icon name="lucideTrash2" />
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        </section>
+      }
+    </div>
+  }
+
+  <app-category-dialog
+    [(open)]="dialogOpen"
+    [editing]="editingCategory()"
+    (saved)="handleSaved($event)"
+  />
+
+  <app-confirm-dialog
+    [open]="pendingRemoval() !== null"
+    title="Excluir categoria?"
+    [message]="'A categoria “' + pendingRemoval()?.name + '” será excluída.'"
+    (confirmed)="confirmRemoval()"
+    (cancelled)="pendingRemoval.set(null)"
+  />
+</section>

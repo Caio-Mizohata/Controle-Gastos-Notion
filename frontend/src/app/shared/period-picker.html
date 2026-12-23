@@ -1,0 +1,26 @@
+<div class="flex items-center gap-1" role="group" aria-label="Período exibido">
+  <button
+    type="button"
+    hlmBtn
+    variant="outline"
+    size="icon-sm"
+    aria-label="Mês anterior"
+    (click)="previous.emit()"
+  >
+    <ng-icon name="lucideChevronLeft" />
+  </button>
+  <span class="min-w-32 text-center text-sm font-medium tabular-nums" aria-live="polite">
+    {{ label() }}
+  </span>
+  <button
+    type="button"
+    hlmBtn
+    variant="outline"
+    size="icon-sm"
+    aria-label="Próximo mês"
+    [disabled]="nextDisabled()"
+    (click)="next.emit()"
+  >
+    <ng-icon name="lucideChevronRight" />
+  </button>
+</div>

@@ -1,0 +1,81 @@
+<hlm-dialog
+  [state]="open() ? 'open' : 'closed'"
+  (stateChanged)="onDialogStateChange($event)"
+>
+  <hlm-dialog-content *hlmDialogPortal="let ctx" class="sm:max-w-[440px]">
+    <hlm-dialog-header>
+      <h2 hlmDialogTitle>{{ editing() ? 'Editar categoria' : 'Nova categoria' }}</h2>
+      <p hlmDialogDescription>
+        {{
+          editing()
+            ? 'Atualize o nome ou o escopo da categoria.'
+            : 'Crie uma categoria para organizar movimentações ou empréstimos.'
+        }}
+      </p>
+    </hlm-dialog-header>
+
+    <form class="flex flex-col gap-4" (submit)="onSubmit($event)" novalidate>
+      <div hlmField>
+        <label hlmFieldLabel for="category-name">Nome</label>
+        <input
+          hlmInput
+          id="category-name"
+          type="text"
+          placeholder="Ex.: Educação"
+          [formField]="categoryForm.name"
+        />
+        @if (showErrors() && categoryForm.name().errors().length > 0) {
+          <hlm-field-error>{{ categoryForm.name().errors()[0].message }}</hlm-field-error>
+        }
+      </div>
+
+      <div hlmField>
+        <span hlmFieldLabel>Onde usar</span>
+        <hlm-toggle-group
+          type="single"
+          variant="outline"
+          class="grid w-full grid-cols-2"
+          [value]="model().scope"
+          (valueChange)="onScopeChange($event)"
+        >
+          <button type="button" hlmToggleGroupItem value="transaction" class="flex-1">
+            Movimentações
+          </button>
+          <button type="button" hlmToggleGroupItem value="loan" class="flex-1">
+            Empréstimos
+          </button>
+        </hlm-toggle-group>
+      </div>
+
+      @if (model().scope === 'transaction') {
+        <div hlmField>
+          <span hlmFieldLabel>Tipo de lançamento</span>
+          <hlm-toggle-group
+            type="single"
+            variant="outline"
+            class="grid w-full grid-cols-3"
+            [value]="model().kind"
+            (valueChange)="onKindChange($event)"
+          >
+            <button type="button" hlmToggleGroupItem value="expense" class="flex-1">
+              Despesa
+            </button>
+            <button type="button" hlmToggleGroupItem value="income" class="flex-1">
+              Receita
+            </button>
+            <button type="button" hlmToggleGroupItem value="both" class="flex-1">
+              Ambos
+            </button>
+          </hlm-toggle-group>
+        </div>
+      }
+
+      <hlm-dialog-footer class="pt-2">
+        <button type="button" hlmBtn variant="outline" (click)="close()">Cancelar</button>
+        <button type="submit" hlmBtn>
+          {{ editing() ? 'Salvar alterações' : 'Salvar categoria' }}
+        </button>
+      </hlm-dialog-footer>
+    </form>
+  </hlm-dialog-content>
+</hlm-dialog>

@@ -1,0 +1,4 @@
+<Project>
+  <!-- Importado após Microsoft.Common.CurrentVersion.targets: evita que o IncrementalClean apague runtimeconfig.json/DLLs no macOS por diferença NFC/NFD em caminhos acentuados -->
+  <Target Name="IncrementalClean" />
+</Project>

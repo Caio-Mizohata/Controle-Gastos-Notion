@@ -1,0 +1,14 @@
+node_modules/
+.nx/
+frontend/dist/
+frontend/.angular/
+bin/
+obj/
+Library/
+backend/Library/
+package-lock.json
+frontend/libs/ui/**/lib/
+.env
+backend/.env
+.agents/skills/angular-developer/references/
+.claude/skills/

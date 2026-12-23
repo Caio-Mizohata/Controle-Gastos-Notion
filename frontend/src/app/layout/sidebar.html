@@ -1,0 +1,73 @@
+<hlm-sidebar
+  srOnlySheetTitle="Menu de navegação"
+  srOnlySheetDescription="Navegação principal do Controle de Gastos"
+>
+  <div hlmSidebarHeader class="h-14 justify-center border-b border-sidebar-border px-4">
+    <a
+      routerLink="/"
+      class="flex items-center gap-2.5 rounded-md px-1 py-1 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+    >
+      <span
+        class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
+        aria-hidden="true"
+      >
+        <ng-icon name="lucideWallet" class="text-[length:--spacing(4)]" />
+      </span>
+      <span class="truncate text-sm font-semibold tracking-tight">Controle de Gastos</span>
+    </a>
+  </div>
+
+  <nav hlmSidebarContent aria-label="Navegação principal" class="px-2 py-3">
+    <div hlmSidebarGroup>
+      <div hlmSidebarGroupContent>
+        <ul hlmSidebarMenu class="gap-1">
+          @for (item of primaryItems; track item.path) {
+            <li hlmSidebarMenuItem>
+              <a
+                hlmSidebarMenuButton
+                [routerLink]="item.path"
+                routerLinkActive
+                ariaCurrentWhenActive="page"
+                [routerLinkActiveOptions]="{ exact: item.exact }"
+                #rla="routerLinkActive"
+                [isActive]="rla.isActive"
+              >
+                <ng-icon [name]="item.icon" />
+                <span>{{ item.label }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+
+    <div hlmSidebarGroup class="mt-2">
+      <div
+        hlmSidebarGroupLabel
+        class="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase"
+      >
+        GERENCIAMENTO
+      </div>
+      <div hlmSidebarGroupContent>
+        <ul hlmSidebarMenu class="gap-1">
+          @for (item of managementItems; track item.path) {
+            <li hlmSidebarMenuItem>
+              <a
+                hlmSidebarMenuButton
+                [routerLink]="item.path"
+                routerLinkActive
+                ariaCurrentWhenActive="page"
+                [routerLinkActiveOptions]="{ exact: item.exact }"
+                #rla="routerLinkActive"
+                [isActive]="rla.isActive"
+              >
+                <ng-icon [name]="item.icon" />
+                <span>{{ item.label }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      </div>
+    </div>
+  </nav>
+</hlm-sidebar>

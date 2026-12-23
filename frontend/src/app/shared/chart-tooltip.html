@@ -1,0 +1,14 @@
+<p class="mb-1 font-semibold">{{ data().title }}</p>
+<div class="flex flex-col gap-1">
+  @for (row of data().rows; track row.label) {
+    <div class="flex flex-wrap items-center justify-between gap-x-4">
+      <span class="flex items-center gap-2 text-muted-foreground">
+        @if (row.color) {
+          <span class="size-2 shrink-0 rounded-xs" [style.background-color]="row.color"></span>
+        }
+        {{ row.label }}
+      </span>
+      <span class="font-medium whitespace-nowrap tabular-nums">{{ row.value }}</span>
+    </div>
+  }
+</div>

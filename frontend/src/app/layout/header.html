@@ -1,0 +1,19 @@
+<header
+  class="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 md:px-10"
+>
+  <div class="flex items-center gap-2">
+    <button hlmSidebarTrigger srOnlyText="Alternar menu lateral" class="md:hidden"></button>
+  </div>
+
+  <a
+    hlmBtn
+    variant="ghost"
+    size="sm"
+    routerLink="/configuracoes"
+    routerLinkActive="bg-accent text-accent-foreground"
+    ariaCurrentWhenActive="page"
+  >
+    <ng-icon name="lucideUser" class="text-[length:--spacing(4)]" />
+    <span>Minha conta</span>
+  </a>
+</header>

@@ -1,0 +1,27 @@
+<hlm-dialog
+  [state]="open() ? 'open' : 'closed'"
+  (stateChanged)="onStateChange($event)"
+>
+  <hlm-dialog-content *hlmDialogPortal="let ctx" class="sm:max-w-[380px]">
+    <hlm-dialog-header>
+      <div class="flex items-center gap-2.5">
+        <span
+          class="flex size-8 shrink-0 items-center justify-center rounded-full"
+          [class.bg-primary]="variant() === 'success'"
+          [class.text-primary-foreground]="variant() === 'success'"
+          [class.bg-destructive]="variant() === 'error'"
+          [class.text-destructive-foreground]="variant() === 'error'"
+          aria-hidden="true"
+        >
+          <ng-icon [name]="variant() === 'success' ? 'lucideCheck' : 'lucideAlertCircle'" />
+        </span>
+        <h2 hlmDialogTitle>{{ title() }}</h2>
+      </div>
+      <p hlmDialogDescription class="pt-1">{{ message() }}</p>
+    </hlm-dialog-header>
+
+    <hlm-dialog-footer class="pt-2">
+      <button type="button" hlmBtn class="w-full sm:w-auto" (click)="close()">OK</button>
+    </hlm-dialog-footer>
+  </hlm-dialog-content>
+</hlm-dialog>

@@ -1,0 +1,79 @@
+@if (segments().length === 0) {
+  <div hlmEmpty class="py-8">
+    <div hlmEmptyHeader>
+      <h3 hlmEmptyTitle>Sem despesas no período</h3>
+      <p hlmEmptyDescription>As categorias aparecerão aqui quando houver despesas registradas.</p>
+    </div>
+  </div>
+} @else {
+  <div #container class="relative flex flex-col items-center gap-6 sm:flex-row sm:items-center">
+    <div class="relative shrink-0">
+      <svg
+        #ring
+        (mousemove)="trackPointer($event, ring)"
+        (mouseleave)="clearPointer()"
+        viewBox="0 0 180 180"
+        class="size-44 -rotate-90 select-none"
+        role="img"
+        [attr.aria-label]="ariaLabel()"
+      >
+        <circle
+          cx="90"
+          cy="90"
+          [attr.r]="radius"
+          fill="none"
+          stroke="var(--muted)"
+          [attr.stroke-width]="strokeWidth"
+        />
+        @for (segment of segments(); track segment.id) {
+          <circle
+            cx="90"
+            cy="90"
+            [attr.r]="radius"
+            fill="none"
+            [attr.stroke]="segment.color"
+            [attr.stroke-width]="strokeWidth"
+            [attr.stroke-dasharray]="segment.dashArray"
+            [attr.stroke-dashoffset]="segment.dashOffset"
+            class="transition-opacity"
+            [style.opacity]="hoveredId() && hoveredId() !== segment.id ? 0.4 : 1"
+          />
+        }
+      </svg>
+
+      <div
+        class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center"
+      >
+        <span class="text-xs text-muted-foreground">Total</span>
+        <span class="text-sm font-semibold text-foreground tabular-nums">
+          {{ totalFormatted() }}
+        </span>
+      </div>
+    </div>
+
+    <ul class="flex w-full flex-1 flex-col gap-2.5" aria-label="Legenda de despesas por categoria">
+      @for (segment of segments(); track segment.id) {
+        <li class="flex items-center justify-between gap-3 text-sm">
+          <div class="flex min-w-0 items-center gap-2.5">
+            <span
+              class="size-2.5 shrink-0 rounded-xs"
+              [style.background-color]="segment.color"
+              aria-hidden="true"
+            ></span>
+            <span class="truncate text-foreground">{{ segment.label }}</span>
+          </div>
+          <div class="flex shrink-0 items-center gap-2 tabular-nums">
+            <span class="font-medium text-foreground">{{ segment.formattedValue }}</span>
+            <span class="w-11 text-end text-xs text-muted-foreground">
+              {{ segment.formattedPct }}
+            </span>
+          </div>
+        </li>
+      }
+    </ul>
+
+    @if (tooltip(); as data) {
+      <app-chart-tooltip [data]="data" />
+    }
+  </div>
+}

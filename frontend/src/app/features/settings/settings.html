@@ -1,0 +1,611 @@
+<section class="flex flex-col gap-5">
+  <app-page-header
+    title="Configurações"
+    description="Gerencie seu perfil, preferências, segurança e integração com o Notion."
+  />
+
+  <div
+    class="flex flex-col gap-3"
+    role="region"
+    aria-roledescription="carousel"
+    aria-label="Configurações da conta"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-1.5">
+        @for (label of carouselSlides; track label; let i = $index) {
+          <button
+            type="button"
+            hlmBtn
+            size="sm"
+            [variant]="activeSlide() === i ? 'default' : 'ghost'"
+            [attr.aria-current]="activeSlide() === i ? 'true' : null"
+            (click)="selectSlide(i)"
+          >
+            {{ label }}
+          </button>
+        }
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-muted-foreground tabular-nums">
+          {{ activeSlide() + 1 }} / {{ carouselSlides.length }}
+        </span>
+        <button
+          type="button"
+          hlmBtn
+          variant="outline"
+          size="icon-sm"
+          aria-label="Card anterior"
+          (click)="previousSlide()"
+        >
+          <ng-icon name="lucideChevronLeft" />
+        </button>
+        <button
+          type="button"
+          hlmBtn
+          variant="outline"
+          size="icon-sm"
+          aria-label="Próximo card"
+          (click)="nextSlide()"
+        >
+          <ng-icon name="lucideChevronRight" />
+        </button>
+      </div>
+    </div>
+
+    <div class="overflow-hidden rounded-2xl">
+      <div
+        class="flex"
+        [style.transform]="'translateX(-' + activeSlide() * 100 + '%)'"
+      >
+        <!-- Bloco 1: Perfil -->
+        <div class="w-full shrink-0" [inert]="activeSlide() !== 0">
+          <section hlmCard class="rounded-2xl shadow-none">
+      <div hlmCardHeader class="pb-3">
+        <h2 hlmCardTitle class="text-base font-semibold">Perfil</h2>
+        <p hlmCardDescription>Informações básicas da sua conta.</p>
+      </div>
+      <div hlmCardContent>
+        <form class="flex flex-col gap-4" (submit)="saveProfile($event)" novalidate>
+          <div hlmField>
+            <label hlmFieldLabel for="profile-name">Nome</label>
+            <input
+              hlmInput
+              id="profile-name"
+              type="text"
+              class="w-full sm:w-1/2"
+              [formField]="profileForm.name"
+            />
+            @if (profileSubmitted() && profileForm.name().errors().length > 0) {
+              <hlm-field-error>{{ profileForm.name().errors()[0].message }}</hlm-field-error>
+            }
+          </div>
+
+          <div hlmField>
+            <label hlmFieldLabel for="profile-email">E-mail</label>
+            <input
+              hlmInput
+              id="profile-email"
+              type="email"
+              class="w-full sm:w-1/2"
+              [formField]="profileForm.email"
+            />
+            @if (profileSubmitted() && profileForm.email().errors().length > 0) {
+              <hlm-field-error>{{ profileForm.email().errors()[0].message }}</hlm-field-error>
+            }
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button type="submit" hlmBtn>Salvar perfil</button>
+          </div>
+        </form>
+      </div>
+          </section>
+        </div>
+
+        <!-- Bloco 2: Preferências -->
+        <div class="w-full shrink-0" [inert]="activeSlide() !== 1">
+          <section hlmCard class="rounded-2xl shadow-none">
+      <div hlmCardHeader class="pb-3">
+        <h2 hlmCardTitle class="text-base font-semibold">Preferências</h2>
+        <p hlmCardDescription>
+          O dia de início do mês define o intervalo de todos os períodos no aplicativo.
+        </p>
+      </div>
+      <div hlmCardContent>
+        <form class="flex flex-col gap-4" (submit)="savePreferences($event)" novalidate>
+          <div hlmField>
+            <label hlmFieldLabel for="pref-currency">Moeda</label>
+            <hlm-native-select
+              selectId="pref-currency"
+              class="w-full sm:w-1/2"
+              [value]="'BRL'"
+              [disabled]="true"
+            >
+              <option hlmNativeSelectOption value="BRL">Real brasileiro (BRL)</option>
+            </hlm-native-select>
+          </div>
+
+          <div hlmField>
+            <label hlmFieldLabel for="pref-month-start">Início do mês</label>
+            <hlm-native-select
+              selectId="pref-month-start"
+              class="w-full sm:w-1/2"
+              [value]="String(monthStartDayDraft())"
+              (valueChange)="onMonthStartChange($event)"
+            >
+              @for (day of monthDays; track day) {
+                <option hlmNativeSelectOption [value]="String(day)">Dia {{ day }}</option>
+              }
+            </hlm-native-select>
+            <p hlmFieldDescription class="tabular-nums">
+              Período atual: {{ settingsStore.currentPeriod().start | isoDate }} a
+              {{ settingsStore.currentPeriod().end | isoDate }}
+            </p>
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button type="submit" hlmBtn>Salvar preferências</button>
+          </div>
+        </form>
+      </div>
+          </section>
+        </div>
+
+        <!-- Bloco 3: Segurança -->
+        <div class="w-full shrink-0" [inert]="activeSlide() !== 2">
+          <section hlmCard class="rounded-2xl shadow-none">
+      <div hlmCardHeader class="pb-3">
+        <h2 hlmCardTitle class="text-base font-semibold">Segurança</h2>
+        <p hlmCardDescription>Atualize sua senha de acesso.</p>
+      </div>
+      <div hlmCardContent>
+        <form class="flex flex-col gap-4" (submit)="changePassword($event)" novalidate>
+          <div hlmField>
+            <label hlmFieldLabel for="sec-current">Senha atual</label>
+            <input
+              hlmInput
+              id="sec-current"
+              type="password"
+              autocomplete="current-password"
+              class="w-full sm:w-1/2"
+              [formField]="passwordForm.currentPassword"
+            />
+            @if (passwordSubmitted() && passwordForm.currentPassword().errors().length > 0) {
+              <hlm-field-error>
+                {{ passwordForm.currentPassword().errors()[0].message }}
+              </hlm-field-error>
+            }
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div hlmField>
+              <label hlmFieldLabel for="sec-new">Nova senha</label>
+              <input
+                hlmInput
+                id="sec-new"
+                type="password"
+                autocomplete="new-password"
+                [formField]="passwordForm.newPassword"
+              />
+              @if (passwordSubmitted() && passwordForm.newPassword().errors().length > 0) {
+                <hlm-field-error>
+                  {{ passwordForm.newPassword().errors()[0].message }}
+                </hlm-field-error>
+              }
+            </div>
+
+            <div hlmField>
+              <label hlmFieldLabel for="sec-confirm">Confirmar nova senha</label>
+              <input
+                hlmInput
+                id="sec-confirm"
+                type="password"
+                autocomplete="new-password"
+                [formField]="passwordForm.confirmPassword"
+              />
+              @if (passwordSubmitted() && passwordForm.confirmPassword().errors().length > 0) {
+                <hlm-field-error>
+                  {{ passwordForm.confirmPassword().errors()[0].message }}
+                </hlm-field-error>
+              }
+            </div>
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button type="submit" hlmBtn>Alterar senha</button>
+          </div>
+        </form>
+      </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Integração com o Notion -->
+  <section hlmCard class="rounded-2xl shadow-none">
+    <div hlmCardHeader class="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-col gap-1">
+        <h2 hlmCardTitle class="text-base font-semibold">Integração com o Notion</h2>
+        <p hlmCardDescription>
+          Conecte sua integração interna do Notion para sincronizar movimentações e empréstimos.
+        </p>
+      </div>
+
+      <span
+        hlmBadge
+        [variant]="settingsStore.settings().notion.connected ? 'default' : 'secondary'"
+      >
+        {{ settingsStore.settings().notion.connected ? 'Conectado' : 'Não conectado' }}
+      </span>
+    </div>
+
+    <div hlmCardContent class="flex flex-col gap-4">
+      @if (settingsStore.settings().notion.connected) {
+        <div
+          class="flex flex-col gap-3 rounded-lg border border-border bg-secondary/50 p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div class="flex flex-col gap-1 text-sm">
+            <p class="font-medium text-foreground">
+              Workspace: {{ settingsStore.settings().notion.workspaceName }}
+            </p>
+            @if (settingsStore.settings().notion.databaseName) {
+              <p class="text-xs text-muted-foreground">
+                Base: {{ settingsStore.settings().notion.databaseName }}
+              </p>
+            }
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              hlmBtn
+              size="sm"
+              [disabled]="syncingNotion()"
+              (click)="syncNotion()"
+            >
+              @if (syncingNotion()) {
+                <hlm-spinner />
+              } @else {
+                <ng-icon name="lucideRefreshCw" />
+              }
+              <span>Sincronizar agora</span>
+            </button>
+
+            <button
+              type="button"
+              hlmBtn
+              variant="outline"
+              size="sm"
+              [disabled]="syncingNotion()"
+              (click)="disconnectNotion()"
+            >
+              Desconectar
+            </button>
+          </div>
+        </div>
+
+        <!-- Seleção de base do Notion -->
+        <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold">Base de dados</h3>
+              <p class="text-xs text-muted-foreground">
+                Escolha a base compartilhada com sua integração. Se nenhuma for selecionada, será usada a do arquivo .env.
+              </p>
+            </div>
+            <button
+              type="button"
+              hlmBtn
+              variant="outline"
+              size="sm"
+              [disabled]="loadingDatabases()"
+              (click)="loadNotionDatabases()"
+            >
+              @if (loadingDatabases()) {
+                <hlm-spinner />
+              }
+              <span>Carregar bases</span>
+            </button>
+          </div>
+
+          @if (notionDatabases().length > 0) {
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div hlmField class="flex-1">
+                <label hlmFieldLabel for="notion-database-select">Base do Notion</label>
+                <hlm-native-select
+                  selectId="notion-database-select"
+                  [value]="selectedDatabaseId()"
+                  (valueChange)="onDatabaseChange($event)"
+                >
+                  @for (db of notionDatabases(); track db.id) {
+                    <option hlmNativeSelectOption [value]="db.id">{{ db.title }}</option>
+                  }
+                </hlm-native-select>
+              </div>
+              <button
+                type="button"
+                hlmBtn
+                size="sm"
+                [disabled]="savingDatabase()"
+                (click)="saveNotionDatabase()"
+              >
+                @if (savingDatabase()) {
+                  <hlm-spinner />
+                }
+                <span>Salvar base</span>
+              </button>
+            </div>
+          }
+        </div>
+
+        <!-- Mapeamento de colunas -->
+        @if (selectedDatabaseId() || settingsStore.settings().notion.databaseId) {
+          <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-semibold">Mapeamento de colunas</h3>
+                <p class="text-xs text-muted-foreground">
+                  Use esta opção se a sua base do Notion tiver nomes de colunas diferentes do padrão. Aqui você indica qual coluna corresponde a cada campo do aplicativo (Descrição, Data, Valor, Tipo, Banco e Categoria) e quais valores de Tipo contam como receita. Se não configurar, a importação tenta reconhecer as colunas automaticamente pelo nome.
+                </p>
+              </div>
+              <button
+                type="button"
+                hlmBtn
+                variant="outline"
+                size="sm"
+                [disabled]="loadingProperties()"
+                (click)="loadNotionProperties()"
+              >
+                @if (loadingProperties()) {
+                  <hlm-spinner />
+                }
+                <span>Carregar colunas</span>
+              </button>
+            </div>
+
+            @if (notionProperties().length > 0) {
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div hlmField>
+                  <label hlmFieldLabel for="map-desc">Descrição *</label>
+                  <hlm-native-select
+                    selectId="map-desc"
+                    [value]="mapDescriptionId()"
+                    (valueChange)="mapDescriptionId.set($event ?? '')"
+                  >
+                    <option hlmNativeSelectOption value="">Selecione...</option>
+                    @for (col of descriptionColumns(); track col.id) {
+                      <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
+                    }
+                  </hlm-native-select>
+                </div>
+
+                <div hlmField>
+                  <label hlmFieldLabel for="map-date">Data *</label>
+                  <hlm-native-select
+                    selectId="map-date"
+                    [value]="mapDateId()"
+                    (valueChange)="mapDateId.set($event ?? '')"
+                  >
+                    <option hlmNativeSelectOption value="">Selecione...</option>
+                    @for (col of dateColumns(); track col.id) {
+                      <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
+                    }
+                  </hlm-native-select>
+                </div>
+
+                <div hlmField>
+                  <label hlmFieldLabel for="map-amount">Valor *</label>
+                  <hlm-native-select
+                    selectId="map-amount"
+                    [value]="mapAmountId()"
+                    (valueChange)="mapAmountId.set($event ?? '')"
+                  >
+                    <option hlmNativeSelectOption value="">Selecione...</option>
+                    @for (col of amountColumns(); track col.id) {
+                      <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
+                    }
+                  </hlm-native-select>
+                </div>
+
+                <div hlmField>
+                  <label hlmFieldLabel for="map-type">Tipo (opcional)</label>
+                  <hlm-native-select
+                    selectId="map-type"
+                    [value]="mapTypeId()"
+                    (valueChange)="mapTypeId.set($event ?? '')"
+                  >
+                    <option hlmNativeSelectOption value="">Sem coluna (padrão: Despesa)</option>
+                    @for (col of textSelectColumns(); track col.id) {
+                      <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
+                    }
+                  </hlm-native-select>
+                </div>
+
+                <div hlmField>
+                  <label hlmFieldLabel for="map-bank">Banco (opcional)</label>
+                  <hlm-native-select
+                    selectId="map-bank"
+                    [value]="mapBankId()"
+                    (valueChange)="mapBankId.set($event ?? '')"
+                  >
+                    <option hlmNativeSelectOption value="">Sem coluna (padrão: Não informado)</option>
+                    @for (col of textSelectColumns(); track col.id) {
+                      <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
+                    }
+                  </hlm-native-select>
+                </div>
+
+                <div hlmField>
+                  <label hlmFieldLabel for="map-category">Categoria (opcional)</label>
+                  <hlm-native-select
+                    selectId="map-category"
+                    [value]="mapCategoryId()"
+                    (valueChange)="mapCategoryId.set($event ?? '')"
+                  >
+                    <option hlmNativeSelectOption value="">Sem coluna (padrão: Sem categoria)</option>
+                    @for (col of textSelectColumns(); track col.id) {
+                      <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
+                    }
+                  </hlm-native-select>
+                </div>
+              </div>
+
+              <div hlmField>
+                <label hlmFieldLabel for="map-income-values">Valores de Tipo que significam receita</label>
+                <input
+                  hlmInput
+                  id="map-income-values"
+                  type="text"
+                  placeholder="Receita, Entrada, Income"
+                  [value]="incomeTypeValuesText()"
+                  (input)="onIncomeValuesInput($event)"
+                />
+                <p hlmFieldDescription>Separe múltiplos valores por vírgula.</p>
+              </div>
+
+              <div class="flex justify-end">
+                <button
+                  type="button"
+                  hlmBtn
+                  size="sm"
+                  [disabled]="savingMapping()"
+                  (click)="saveNotionMapping()"
+                >
+                  @if (savingMapping()) {
+                    <hlm-spinner />
+                  }
+                  <span>Salvar mapeamento</span>
+                </button>
+              </div>
+            }
+          </div>
+        }
+      } @else {
+        <div hlmField>
+          <label hlmFieldLabel for="notion-token">Token de integração</label>
+          <input
+            hlmInput
+            id="notion-token"
+            type="password"
+            autocomplete="off"
+            placeholder="ntn_..."
+            [value]="notionToken()"
+            (input)="onNotionTokenInput($event)"
+          />
+          <p hlmFieldDescription>
+            O token é enviado apenas ao servidor e nunca é armazenado no navegador.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            hlmBtn
+            variant="outline"
+            [disabled]="testingNotion() || connectingNotion()"
+            (click)="testNotionConnection()"
+          >
+            @if (testingNotion()) {
+              <hlm-spinner />
+            }
+            <span>Testar conexão</span>
+          </button>
+
+          <button
+            type="button"
+            hlmBtn
+            [disabled]="testingNotion() || connectingNotion()"
+            (click)="connectNotion()"
+          >
+            @if (connectingNotion()) {
+              <hlm-spinner />
+            }
+            <span>Conectar</span>
+          </button>
+        </div>
+      }
+    </div>
+  </section>
+
+  @if (isDesktop) {
+    <section hlmCard class="rounded-2xl shadow-none">
+      <div hlmCardHeader class="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex flex-col gap-1">
+          <h2 hlmCardTitle class="text-base font-semibold">Atualizações do aplicativo</h2>
+          <p hlmCardDescription>
+            Verifique e instale novas versões publicadas no GitHub Releases.
+          </p>
+        </div>
+
+        @if (appVersion()) {
+          <span hlmBadge variant="secondary" class="tabular-nums">v{{ appVersion() }}</span>
+        }
+      </div>
+
+      <div hlmCardContent class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p class="text-sm text-muted-foreground">
+          @switch (updateStatus().state) {
+            @case ('checking') {
+              Verificando atualizações...
+            }
+            @case ('available') {
+              Nova versão disponível: <strong class="text-foreground">v{{ updateStatus().version }}</strong>.
+            }
+            @case ('not-available') {
+              Você já está na versão mais recente.
+            }
+            @case ('downloading') {
+              Baixando atualização... {{ updateStatus().percent ?? 0 }}%
+            }
+            @case ('downloaded') {
+              Versão <strong class="text-foreground">v{{ updateStatus().version }}</strong> pronta para instalar.
+            }
+            @case ('error') {
+              {{ updateStatus().message }}
+            }
+            @default {
+              Clique em verificar para checar se há uma nova versão.
+            }
+          }
+        </p>
+
+        <div class="flex flex-wrap items-center gap-2">
+          @if (updateStatus().state === 'available') {
+            <button type="button" hlmBtn size="sm" (click)="downloadUpdate()">
+              Baixar atualização
+            </button>
+          } @else if (updateStatus().state === 'downloaded') {
+            <button type="button" hlmBtn size="sm" (click)="installUpdate()">
+              Reiniciar e atualizar
+            </button>
+          } @else {
+            <button
+              type="button"
+              hlmBtn
+              variant="outline"
+              size="sm"
+              [disabled]="updateStatus().state === 'checking' || updateStatus().state === 'downloading'"
+              (click)="checkForUpdates()"
+            >
+              @if (updateStatus().state === 'checking' || updateStatus().state === 'downloading') {
+                <hlm-spinner />
+              } @else {
+                <ng-icon name="lucideRefreshCw" />
+              }
+              <span>Verificar atualizações</span>
+            </button>
+          }
+        </div>
+      </div>
+    </section>
+  }
+
+  <app-notice-dialog
+    [(open)]="noticeOpen"
+    [title]="noticeTitle()"
+    [message]="noticeMessage()"
+    [variant]="noticeVariant()"
+  />
+</section>

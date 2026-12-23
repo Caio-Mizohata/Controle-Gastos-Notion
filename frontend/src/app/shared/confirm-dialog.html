@@ -1,0 +1,15 @@
+<hlm-dialog [state]="open() ? 'open' : 'closed'" (stateChanged)="onStateChange($event)">
+  <hlm-dialog-content *hlmDialogPortal="let ctx" class="sm:max-w-[400px]">
+    <hlm-dialog-header>
+      <h2 hlmDialogTitle>{{ title() }}</h2>
+      <p hlmDialogDescription>{{ message() }}</p>
+    </hlm-dialog-header>
+
+    <hlm-dialog-footer class="pt-2">
+      <button type="button" hlmBtn variant="outline" (click)="cancelled.emit()">Cancelar</button>
+      <button type="button" hlmBtn variant="destructive" (click)="confirmed.emit()">
+        {{ confirmLabel() }}
+      </button>
+    </hlm-dialog-footer>
+  </hlm-dialog-content>
+</hlm-dialog>

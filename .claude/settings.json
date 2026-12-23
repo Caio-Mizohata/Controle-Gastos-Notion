@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./**/node_modules/**)",
+      "Read(./**/.nx/**)",
+      "Read(./**/bin/**)",
+      "Read(./**/obj/**)",
+      "Read(./frontend/dist/**)",
+      "Read(./frontend/.angular/**)",
+      "Read(./Library/**)",
+      "Read(./backend/Library/**)",
+      "Read(./**/package-lock.json)",
+      "Read(./frontend/libs/ui/**/lib/**)",
+      "Read(./.env)",
+      "Read(./backend/.env)"
+    ]
+  }
+}

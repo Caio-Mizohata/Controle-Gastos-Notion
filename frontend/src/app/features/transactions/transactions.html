@@ -1,0 +1,153 @@
+<section class="flex flex-col gap-5">
+  <app-page-header
+    title="Movimentações"
+    description="Consulte, filtre e gerencie entradas e saídas."
+  >
+    <button type="button" hlmBtn (click)="openCreateDialog()">
+      <ng-icon name="lucidePlus" />
+      <span>Nova movimentação</span>
+    </button>
+  </app-page-header>
+
+  <section hlmCard class="rounded-2xl shadow-none">
+    <div hlmCardContent class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+      <div class="relative">
+        <label for="tx-search" class="sr-only">Buscar movimentação</label>
+        <ng-icon
+          name="lucideSearch"
+          aria-hidden="true"
+          class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[length:--spacing(4)] text-muted-foreground"
+        />
+        <input
+          hlmInput
+          id="tx-search"
+          type="search"
+          placeholder="Buscar transação..."
+          class="ps-8"
+          [value]="searchQuery()"
+          (input)="onSearchInput($event)"
+        />
+      </div>
+
+      <div>
+        <label for="tx-filter-period" class="sr-only">Período</label>
+        <hlm-native-select
+          selectId="tx-filter-period"
+          class="w-full"
+          [value]="selectedPeriodKey()"
+          (valueChange)="selectedPeriodKey.set($event ?? 'current')"
+        >
+          <option hlmNativeSelectOption value="all">Todos os períodos</option>
+          @for (period of periodOptions(); track period.start) {
+            <option hlmNativeSelectOption [value]="period.start">{{ period.label }}</option>
+          }
+        </hlm-native-select>
+      </div>
+
+      <div>
+        <label for="tx-filter-type" class="sr-only">Tipo</label>
+        <hlm-native-select
+          selectId="tx-filter-type"
+          class="w-full"
+          [value]="selectedType()"
+          (valueChange)="selectedType.set($event ?? 'all')"
+        >
+          <option hlmNativeSelectOption value="all">Todos os tipos</option>
+          <option hlmNativeSelectOption value="income">Receitas</option>
+          <option hlmNativeSelectOption value="expense">Despesas</option>
+        </hlm-native-select>
+      </div>
+
+      <div>
+        <label for="tx-filter-category" class="sr-only">Categoria</label>
+        <hlm-native-select
+          selectId="tx-filter-category"
+          class="w-full"
+          [value]="selectedCategoryId()"
+          (valueChange)="selectedCategoryId.set($event ?? 'all')"
+        >
+          <option hlmNativeSelectOption value="all">Todas as categorias</option>
+          @for (category of categoriesStore.transactionCategories(); track category.id) {
+            <option hlmNativeSelectOption [value]="category.id">{{ category.name }}</option>
+          }
+        </hlm-native-select>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <label for="tx-filter-bank" class="sr-only">Banco</label>
+        <hlm-native-select
+          selectId="tx-filter-bank"
+          class="w-full"
+          [value]="selectedBank()"
+          (valueChange)="selectedBank.set($event ?? 'all')"
+        >
+          <option hlmNativeSelectOption value="all">Todos os bancos</option>
+          @for (bank of banks; track bank) {
+            <option hlmNativeSelectOption [value]="bank">{{ bank }}</option>
+          }
+        </hlm-native-select>
+
+        @if (hasActiveFilters()) {
+          <button
+            type="button"
+            hlmBtn
+            variant="outline"
+            size="icon-sm"
+            aria-label="Limpar filtros"
+            (click)="resetFilters()"
+          >
+            <ng-icon name="lucideRotateCcw" />
+          </button>
+        }
+      </div>
+    </div>
+  </section>
+
+  <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+    <app-summary-card
+      [loading]="transactionsStore.loading()"
+      [failed]="!!transactionsStore.error()"
+      label="Receitas"
+      [value]="filteredIncomeCents() | currencyCents"
+      [subtitle]="filteredIncomeCount() + ' lançamento(s)'"
+    />
+    <app-summary-card
+      [loading]="transactionsStore.loading()"
+      [failed]="!!transactionsStore.error()"
+      label="Despesas"
+      [value]="filteredExpenseCents() | currencyCents"
+      [subtitle]="filteredExpenseCount() + ' lançamento(s)'"
+    />
+  </div>
+
+  <section hlmCard class="rounded-2xl shadow-none">
+    <div hlmCardHeader class="pb-3">
+      <h2 hlmCardTitle class="text-base font-semibold">Lançamentos</h2>
+    </div>
+    <div hlmCardContent class="flex flex-col gap-4">
+      <app-transactions-table
+        [transactions]="filteredTransactions()"
+        [categories]="categoriesStore.categoryById()"
+        [loading]="transactionsStore.loading()"
+        [failed]="!!transactionsStore.error()"
+        (retry)="transactionsStore.reload()"
+        (edit)="openEditDialog($event)"
+        (remove)="pendingRemoval.set($event)"
+      />
+    </div>
+  </section>
+
+  <app-transaction-dialog
+    [(open)]="dialogOpen"
+    [editing]="editingTransaction()"
+    (saved)="handleSaved($event)"
+  />
+
+  <app-confirm-dialog
+    [open]="pendingRemoval() !== null"
+    title="Excluir movimentação?"
+    [message]="'“' + pendingRemoval()?.title + '” será apagada de forma permanente.'"
+    (confirmed)="confirmRemoval()"
+    (cancelled)="pendingRemoval.set(null)"
+  />
+</section>

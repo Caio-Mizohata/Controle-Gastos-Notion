@@ -1,0 +1,193 @@
+<section class="flex flex-col gap-5">
+  <app-page-header title="Visão geral" description="Resumo financeiro do período.">
+    <app-period-picker
+      [label]="activePeriodLabel()"
+      [nextDisabled]="dashboardStore.isCurrentPeriod()"
+      (previous)="dashboardStore.showPreviousPeriod()"
+      (next)="dashboardStore.showNextPeriod()"
+    />
+    <button type="button" hlmBtn (click)="openCreateDialog()">
+      <ng-icon name="lucidePlus" />
+      <span>Nova movimentação</span>
+    </button>
+  </app-page-header>
+
+  @if (dashboardStore.error()) {
+    <section hlmCard class="rounded-2xl shadow-none">
+      <div hlmCardContent>
+        <app-load-error (retry)="dashboardStore.reload()" />
+      </div>
+    </section>
+  } @else {
+    <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+      <app-summary-card
+        [loading]="initialLoading()"
+        label="Receitas"
+        [value]="dashboardStore.summary().incomeCents | currencyCents"
+        subtitle="Entradas no período"
+        [trend]="incomeTrend()"
+      />
+      <app-summary-card
+        [loading]="initialLoading()"
+        label="Despesas"
+        [value]="dashboardStore.summary().expenseCents | currencyCents"
+        subtitle="Saídas no período"
+        [trend]="expenseTrend()"
+      />
+    </div>
+
+    @if (initialLoading()) {
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-2" aria-label="Carregando gráficos">
+        <div hlmSkeleton class="h-80 w-full rounded-2xl"></div>
+        <div hlmSkeleton class="h-80 w-full rounded-2xl"></div>
+      </div>
+    } @else {
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <section hlmCard class="rounded-2xl shadow-none">
+          <div hlmCardHeader class="pb-3">
+            <h2 hlmCardTitle class="text-base font-semibold">Receitas × Despesas</h2>
+          </div>
+          <div hlmCardContent>
+            <app-bar-chart
+              [data]="incomeVsExpenseData()"
+              primaryLabel="Receitas"
+              secondaryLabel="Despesas"
+              [showLegend]="true"
+              ariaLabel="Comparativo mensal entre receitas e despesas nos últimos 6 meses"
+            />
+          </div>
+        </section>
+
+        <section hlmCard class="rounded-2xl shadow-none">
+          <div hlmCardHeader class="pb-3">
+            <h2 hlmCardTitle class="text-base font-semibold">Despesas por categoria</h2>
+          </div>
+          <div hlmCardContent>
+            <app-donut-chart
+              [data]="categoryDonutData()"
+              ariaLabel="Distribuição das despesas do período por categoria"
+            />
+          </div>
+        </section>
+      </div>
+    }
+
+    @if (insightsStore.error()) {
+      <section hlmCard class="rounded-2xl shadow-none">
+        <div hlmCardContent>
+          <app-load-error (retry)="insightsStore.reload()" />
+        </div>
+      </section>
+    } @else if (insightsStore.loading()) {
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-2" aria-label="Carregando gráficos">
+        <div hlmSkeleton class="h-80 w-full rounded-2xl xl:col-span-2"></div>
+        <div hlmSkeleton class="h-80 w-full rounded-2xl"></div>
+        <div hlmSkeleton class="h-80 w-full rounded-2xl"></div>
+      </div>
+    } @else {
+      <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <section hlmCard class="rounded-2xl shadow-none xl:col-span-2">
+          <div hlmCardHeader class="pb-3">
+            <h2 hlmCardTitle class="text-base font-semibold">Ritmo de gastos</h2>
+            <p hlmCardDescription>Total gasto acumulado a cada dia do período.</p>
+          </div>
+          <div hlmCardContent>
+            @if (hasPace()) {
+              <app-line-chart
+                [primary]="insightsStore.cumulative()"
+                [secondary]="insightsStore.previousCumulative()"
+                [primaryLabel]="activePeriodLabel()"
+                [secondaryLabel]="insightsStore.previousPeriod().label"
+                ariaLabel="Despesas acumuladas por dia, comparadas com o período anterior"
+              />
+            } @else {
+              <ng-container [ngTemplateOutlet]="noExpenses" />
+            }
+          </div>
+        </section>
+
+        <section hlmCard class="rounded-2xl shadow-none">
+          <div hlmCardHeader class="pb-3">
+            <h2 hlmCardTitle class="text-base font-semibold">Ranking de categorias</h2>
+            <p hlmCardDescription>{{ rankingDescription() }}</p>
+          </div>
+          <div hlmCardContent>
+            @if (insightsStore.categories().length > 0) {
+              <app-ranking-chart [data]="insightsStore.categories()" />
+            } @else {
+              <ng-container [ngTemplateOutlet]="noExpenses" />
+            }
+          </div>
+        </section>
+
+        <div class="flex min-w-0 flex-col gap-6">
+          <section hlmCard class="rounded-2xl shadow-none">
+            <div hlmCardHeader class="pb-3">
+              <h2 hlmCardTitle class="text-base font-semibold">Calendário de gastos</h2>
+              <p hlmCardDescription>Quanto mais escuro, maior o gasto do dia.</p>
+            </div>
+            <div hlmCardContent>
+              @if (hasExpenses()) {
+                <app-calendar-heatmap [data]="insightsStore.daily()" />
+              } @else {
+                <ng-container [ngTemplateOutlet]="noExpenses" />
+              }
+            </div>
+          </section>
+
+          @if (insightsStore.largest().length > 0) {
+            <section hlmCard class="flex-1 rounded-2xl shadow-none">
+              <div hlmCardHeader>
+                <h2 hlmCardTitle class="text-base font-semibold">Maiores gastos do mês</h2>
+              </div>
+              <div hlmCardContent class="flex-1">
+                <ol class="flex h-full flex-col justify-between gap-3 text-sm">
+                  @for (tx of insightsStore.largest(); track tx.id) {
+                    <li class="flex items-baseline gap-3">
+                      <span class="min-w-0 flex-1 truncate">{{ tx.title }}</span>
+                      <span class="shrink-0 text-xs text-muted-foreground tabular-nums">
+                        {{ tx.date | isoDate }}
+                      </span>
+                      <span class="shrink-0 text-end font-medium tabular-nums sm:w-24">
+                        {{ tx.amountCents | currencyCents }}
+                      </span>
+                    </li>
+                  }
+                </ol>
+              </div>
+            </section>
+          }
+        </div>
+      </div>
+    }
+
+    <section hlmCard class="rounded-2xl shadow-none">
+      <div hlmCardHeader class="flex flex-row items-center justify-between gap-3 pb-3">
+        <h2 hlmCardTitle class="text-base font-semibold">Últimas movimentações</h2>
+        <a hlmBtn variant="outline" size="sm" routerLink="/movimentacoes">Ver todas</a>
+      </div>
+      <div hlmCardContent>
+        <app-transactions-table
+          [transactions]="dashboardStore.summary().recentTransactions"
+          [categories]="categoriesStore.categoryById()"
+          [loading]="initialLoading()"
+          [showActions]="false"
+          [pageSize]="0"
+          emptyTitle="Nenhuma movimentação recente"
+          emptyDescription="Registre sua primeira movimentação para acompanhar o saldo."
+        />
+      </div>
+    </section>
+  }
+
+  <ng-template #noExpenses>
+    <div hlmEmpty class="py-8">
+      <div hlmEmptyHeader>
+        <h3 hlmEmptyTitle>Sem despesas no período</h3>
+        <p hlmEmptyDescription>O gráfico aparecerá aqui quando houver despesas registradas.</p>
+      </div>
+    </div>
+  </ng-template>
+
+  <app-transaction-dialog [(open)]="dialogOpen" (saved)="handleSaved($event)" />
+</section>

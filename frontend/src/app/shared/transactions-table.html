@@ -1,0 +1,196 @@
+@if (loading()) {
+  <div class="flex flex-col gap-3 py-4" aria-label="Carregando movimentações">
+    @for (row of [1, 2, 3, 4]; track row) {
+      <div hlmSkeleton class="h-10 w-full rounded-md"></div>
+    }
+  </div>
+} @else if (failed()) {
+  <app-load-error (retry)="retry.emit()" />
+} @else if (transactions().length === 0) {
+  <div hlmEmpty class="py-10">
+    <div hlmEmptyHeader>
+      <div hlmEmptyMedia variant="icon">
+        <ng-icon name="lucideReceipt" />
+      </div>
+      <h3 hlmEmptyTitle>{{ emptyTitle() }}</h3>
+      <p hlmEmptyDescription>{{ emptyDescription() }}</p>
+    </div>
+  </div>
+} @else {
+  <div class="hidden lg:block">
+    <div hlmTableContainer>
+      <!-- Colunas de conteúdo ficam com largura mínima (w-px + nowrap) e a coluna
+           "Transação" ocupa o espaço restante (w-full + max-w-0 na célula), assim não
+           sobram vãos entre colunas, com ou sem as colunas opcionais. -->
+      <table hlmTable class="w-full [&_td]:px-3 [&_th]:px-3">
+        <thead hlmTHead>
+          <tr hlmTr>
+            <th hlmTh class="w-[15%]">Transação</th>
+            @if (showTypeColumn()) {
+              <th hlmTh class="w-px whitespace-nowrap text-center">Tipo</th>
+            }
+            <th hlmTh class="w-px whitespace-nowrap text-center">Categoria</th>
+            <th hlmTh class="w-px whitespace-nowrap text-center">Banco</th>
+            <th hlmTh class="w-px whitespace-nowrap text-center">Data</th>
+            <th hlmTh class="w-[10%] whitespace-nowrap text-right">Valor</th>
+            @if (showActions()) {
+              <th hlmTh class="w-px whitespace-nowrap text-right">Ações</th>
+            }
+          </tr>
+        </thead>
+        <tbody hlmTBody>
+          @for (tx of pagedTransactions(); track tx.id) {
+            <tr hlmTr>
+              <td hlmTd class="max-w-0 truncate font-medium text-foreground" [title]="tx.title">
+                {{ tx.title }}
+              </td>
+              @if (showTypeColumn()) {
+                <td hlmTd class="w-px whitespace-nowrap text-center">
+                  <span hlmBadge [variant]="tx.type === 'income' ? 'default' : 'secondary'">
+                    {{ tx.type === 'income' ? 'Receita' : 'Despesa' }}
+                  </span>
+                </td>
+              }
+              <td
+                hlmTd
+                class="w-px whitespace-nowrap text-center text-muted-foreground"
+                [title]="categoryName(tx.categoryId)"
+              >
+                {{ categoryName(tx.categoryId) }}
+              </td>
+              <td hlmTd class="w-px whitespace-nowrap text-center text-muted-foreground" [title]="tx.bank">
+                {{ tx.bank }}
+              </td>
+              <td hlmTd class="w-px whitespace-nowrap text-center text-muted-foreground tabular-nums">
+                {{ tx.date | isoDate }}
+              </td>
+              <td
+                hlmTd
+                class="w-px whitespace-nowrap text-right font-medium tabular-nums"
+                [class.text-foreground]="tx.type === 'income'"
+                [class.text-muted-foreground]="tx.type === 'expense'"
+              >
+                {{ formatSigned(tx) }}
+              </td>
+              @if (showActions()) {
+                <td hlmTd class="w-px whitespace-nowrap text-right">
+                  <div class="inline-flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      hlmBtn
+                      variant="ghost"
+                      size="icon-sm"
+                      [attr.aria-label]="'Editar ' + tx.title"
+                      (click)="edit.emit(tx)"
+                    >
+                      <ng-icon name="lucidePencil" />
+                    </button>
+                    <button
+                      type="button"
+                      hlmBtn
+                      variant="ghost"
+                      size="icon-sm"
+                      [attr.aria-label]="'Excluir ' + tx.title"
+                      (click)="remove.emit(tx)"
+                    >
+                      <ng-icon name="lucideTrash2" />
+                    </button>
+                  </div>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <ul class="flex flex-col divide-y divide-border lg:hidden">
+    @for (tx of pagedTransactions(); track tx.id) {
+      <li class="flex flex-col gap-1 py-3">
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="min-w-0 truncate text-sm font-medium text-foreground">{{ tx.title }}</span>
+          <span
+            class="shrink-0 text-sm font-medium tabular-nums"
+            [class.text-foreground]="tx.type === 'income'"
+            [class.text-muted-foreground]="tx.type === 'expense'"
+          >
+            {{ formatSigned(tx) }}
+          </span>
+        </div>
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex min-w-0 flex-wrap gap-x-3 text-xs text-muted-foreground">
+            <span class="tabular-nums">{{ tx.date | isoDate }}</span>
+            <span>{{ categoryName(tx.categoryId) }}</span>
+            <span>{{ tx.bank }}</span>
+          </div>
+          @if (showActions()) {
+            <div class="flex shrink-0 gap-1">
+              <button
+                type="button"
+                hlmBtn
+                variant="ghost"
+                size="icon-sm"
+                [attr.aria-label]="'Editar ' + tx.title"
+                (click)="edit.emit(tx)"
+              >
+                <ng-icon name="lucidePencil" />
+              </button>
+              <button
+                type="button"
+                hlmBtn
+                variant="ghost"
+                size="icon-sm"
+                [attr.aria-label]="'Excluir ' + tx.title"
+                (click)="remove.emit(tx)"
+              >
+                <ng-icon name="lucideTrash2" />
+              </button>
+            </div>
+          }
+        </div>
+      </li>
+    }
+  </ul>
+
+  @if (showPagination()) {
+    <div
+      class="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <p class="text-xs text-muted-foreground tabular-nums">
+        Mostrando {{ rangeStart() }}–{{ rangeEnd() }} de {{ transactions().length }}
+        movimentações
+      </p>
+
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          hlmBtn
+          variant="outline"
+          size="sm"
+          [disabled]="currentPage() <= 1"
+          (click)="previousPage()"
+        >
+          <ng-icon name="lucideChevronLeft" />
+          <span>Anterior</span>
+        </button>
+
+        <span class="px-2 text-xs font-medium text-foreground tabular-nums">
+          Página {{ currentPage() }} de {{ totalPages() }}
+        </span>
+
+        <button
+          type="button"
+          hlmBtn
+          variant="outline"
+          size="sm"
+          [disabled]="currentPage() >= totalPages()"
+          (click)="nextPage()"
+        >
+          <span>Próxima</span>
+          <ng-icon name="lucideChevronRight" />
+        </button>
+      </div>
+    </div>
+  }
+}
