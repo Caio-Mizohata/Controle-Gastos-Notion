@@ -6,7 +6,7 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
-import { CategoriesStore, SettingsStore } from '../../../core/data';
+import { CategoriesStore, LoansStore, SettingsStore } from '../../../core/data';
 import {
   formatCentsAsMaskedInput,
   isValidIsoDate,
@@ -48,6 +48,7 @@ interface LoanFormModel {
 })
 export class LoanDialog {
   protected readonly categoriesStore = inject(CategoriesStore);
+  protected readonly loansStore = inject(LoansStore);
   private readonly _settingsStore = inject(SettingsStore);
 
   readonly open = model<boolean>(false);
@@ -85,6 +86,29 @@ export class LoanDialog {
     required(s.categoryId, { message: 'Selecione uma categoria.' });
   });
 
+  protected readonly personOptions = computed(() => {
+    const list = [...this.loansStore.people()];
+    const current = this.editing()?.person.trim();
+    if (current && !list.includes(current)) {
+      list.push(current);
+      list.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    }
+    return list;
+  });
+
+  protected readonly categoryOptions = computed(() => {
+    const merged = new Map<string, { id: string; name: string }>();
+    for (const cat of this.categoriesStore.loanCategories()) {
+      merged.set(cat.id, { id: cat.id, name: cat.name });
+    }
+    for (const cat of this.categoriesStore.transactionCategories()) {
+      if (!merged.has(cat.id)) {
+        merged.set(cat.id, { id: cat.id, name: cat.name });
+      }
+    }
+    return Array.from(merged.values()).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  });
+
   protected readonly amountDisplay = computed(() => {
     const cents = this.model().amountCents;
     return cents > 0 ? formatCentsAsMaskedInput(cents) : '';
@@ -99,7 +123,7 @@ export class LoanDialog {
       }
 
       const editing = this.editing();
-      const fallbackCategoryId = this.categoriesStore.loanCategories()[0]?.id ?? '';
+      const fallbackCategoryId = this.categoryOptions()[0]?.id ?? '';
 
       this.submitted.set(false);
       this.amountTouched.set(false);
@@ -128,10 +152,12 @@ export class LoanDialog {
     inputEl.value = cents > 0 ? formatCentsAsMaskedInput(cents) : '';
   }
 
+  protected onPersonChange(value: string | null | undefined): void {
+    this.model.update((current) => ({ ...current, person: value ?? '' }));
+  }
+
   protected onCategoryChange(value: string | null | undefined): void {
-    if (value) {
-      this.model.update((current) => ({ ...current, categoryId: value }));
-    }
+    this.model.update((current) => ({ ...current, categoryId: value ?? '' }));
   }
 
   protected onPaymentMethodChange(value: string | null | undefined): void {

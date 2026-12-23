@@ -29,36 +29,54 @@ public sealed class CategoriesRepository(IDatabaseConnectionFactory db) : ICateg
             ORDER BY TRIM(categoria) ASC
             """;
 
+        const string loansSql = """
+            SELECT DISTINCT TRIM(categoria) AS name
+            FROM money_os.emprestimos
+            WHERE categoria IS NOT NULL AND TRIM(categoria) <> ''
+            ORDER BY TRIM(categoria) ASC
+            """;
+
         var rows = await conn.QueryAsync<CategoryRow>(
             new CommandDefinition(sql, cancellationToken: cancellationToken));
 
-        // Deduplicate normalized names (e.g. "Transferencia" and "Transferência")
-        var merged = new Dictionary<string, (string Name, bool HasIncome, bool HasExpense)>(
-            StringComparer.OrdinalIgnoreCase);
+        var loanCategoryNames = await conn.QueryAsync<string>(
+            new CommandDefinition(loansSql, cancellationToken: cancellationToken));
+
+        // Deduplicate normalized names within each scope (e.g. "Transferencia" and "Transferência")
+        var merged = new Dictionary<(string Id, string Scope), (string Name, bool HasIncome, bool HasExpense)>(
+            CategoryKeyComparer.Instance);
 
         foreach (var row in rows)
         {
             var name = DomainMappers.NormalizeCategoryName(row.name);
-            var id = DomainMappers.ToCategoryId(name);
-            if (merged.TryGetValue(id, out var existing))
+            var key = (DomainMappers.ToCategoryId(name), "transaction");
+            if (merged.TryGetValue(key, out var existing))
             {
-                merged[id] = (existing.Name, existing.HasIncome || row.has_income, existing.HasExpense || row.has_expense);
+                merged[key] = (existing.Name, existing.HasIncome || row.has_income, existing.HasExpense || row.has_expense);
             }
             else
             {
-                merged[id] = (name, row.has_income, row.has_expense);
+                merged[key] = (name, row.has_income, row.has_expense);
             }
+        }
+
+        foreach (var rawName in loanCategoryNames)
+        {
+            var name = DomainMappers.NormalizeCategoryName(rawName);
+            var key = (DomainMappers.ToCategoryId(name), "loan");
+            merged.TryAdd(key, (name, false, true));
         }
 
         return merged
             .Select(kvp => new CategoryDto(
-                Id: kvp.Key,
+                Id: kvp.Key.Id,
                 Name: kvp.Value.Name,
-                Scope: "transaction",
+                Scope: kvp.Key.Scope,
                 Kind: kvp.Value.HasIncome && kvp.Value.HasExpense
                     ? "both"
                     : kvp.Value.HasIncome ? "income" : "expense"))
-            .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c.Scope, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
@@ -132,4 +150,18 @@ public sealed class CategoriesRepository(IDatabaseConnectionFactory db) : ICateg
 
     private sealed record CategoryRow(string name, bool has_income, bool has_expense);
     private sealed record CategorySummaryRow(string name, bool has_income, bool has_expense, decimal total_valor, long qtd);
+
+    private sealed class CategoryKeyComparer : IEqualityComparer<(string Id, string Scope)>
+    {
+        public static readonly CategoryKeyComparer Instance = new();
+
+        public bool Equals((string Id, string Scope) x, (string Id, string Scope) y) =>
+            StringComparer.OrdinalIgnoreCase.Equals(x.Id, y.Id) &&
+            StringComparer.OrdinalIgnoreCase.Equals(x.Scope, y.Scope);
+
+        public int GetHashCode((string Id, string Scope) obj) =>
+            HashCode.Combine(
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Id),
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Scope));
+    }
 }

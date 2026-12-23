@@ -48,7 +48,11 @@ export class LoansStore {
   });
 
   readonly people = computed(() => {
-    const unique = new Set(this.loans().map((loan) => loan.person));
+    const unique = new Set(
+      this.loans()
+        .map((loan) => loan.person.trim())
+        .filter((name) => name.length > 0),
+    );
     return Array.from(unique).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   });
 
