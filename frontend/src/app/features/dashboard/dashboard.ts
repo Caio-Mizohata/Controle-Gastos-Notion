@@ -84,13 +84,6 @@ export class Dashboard {
     })),
   );
 
-  protected readonly incomeTrend = computed(() =>
-    this.dashboardStore.summary().lastSixMonths.map((point) => point.incomeCents),
-  );
-  protected readonly expenseTrend = computed(() =>
-    this.dashboardStore.summary().lastSixMonths.map((point) => point.expenseCents),
-  );
-
   protected readonly categoryDonutData = computed<readonly DonutChartDatum[]>(() =>
     this.dashboardStore.summary().expensesByCategory.map((item) => ({
       id: item.categoryId,

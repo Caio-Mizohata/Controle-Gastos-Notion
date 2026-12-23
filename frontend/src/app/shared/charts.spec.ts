@@ -3,7 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { CalendarHeatmap } from './calendar-heatmap';
 import { LineChart } from './line-chart';
 import { RankingChart } from './ranking-chart';
-import { SummaryCard } from './summary-card';
 
 function render<T>(type: Type<T>, inputs: Record<string, unknown>): HTMLElement {
   const fixture = TestBed.createComponent(type);
@@ -82,13 +81,5 @@ describe('charts', () => {
     el.querySelector('.relative')?.dispatchEvent(new MouseEvent('mouseleave'));
     fixture.detectChanges();
     expect(el.querySelector('.bg-popover')).toBeNull();
-  });
-
-  it('draws the sparkline only when there is a trend', () => {
-    const base = { label: 'Receitas', value: 'R$ 1' };
-    expect(render(SummaryCard, base).querySelector('svg')).toBeNull();
-    expect(render(SummaryCard, { ...base, trend: [5] }).querySelector('svg')).toBeNull();
-    expect(render(SummaryCard, { ...base, trend: [0, 0] }).innerHTML).not.toContain('NaN');
-    expect(render(SummaryCard, { ...base, trend: [1, 3] }).querySelector('svg')).not.toBeNull();
   });
 });

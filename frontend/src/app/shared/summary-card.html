@@ -14,23 +14,6 @@
       } @else if (subtitle()) {
         <p [class]="subtitleClass()">{{ subtitle() }}</p>
       }
-      @if (!failed() && sparklinePoints()) {
-        <svg
-          viewBox="0 0 100 28"
-          preserveAspectRatio="none"
-          class="mt-2 h-7 w-full opacity-70"
-          aria-hidden="true"
-        >
-          <polyline
-            [attr.points]="sparklinePoints()"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linejoin="round"
-            vector-effect="non-scaling-stroke"
-          />
-        </svg>
-      }
     }
   </div>
 </section>
