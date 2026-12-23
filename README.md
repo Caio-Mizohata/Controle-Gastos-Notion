@@ -1,25 +1,51 @@
-# Controle-Gastos-Notion
+<div align="center">
 
-Aplicação de gerenciamento de finanças pessoais com integração ao Notion.
+<img src="frontend/public/favicon.ico" alt="Controle de Gastos" width="72" height="72" />
 
-- **Backend:** ASP.NET Core Minimal API (.NET 11) + Dapper/Npgsql (PostgreSQL)
-- **Frontend:** Angular 22 + Tailwind CSS + spartan/ui
-- **Desktop:** Electron + electron-builder (Windows e macOS)
+# Controle de Gastos (Notion)
+
+Aplicação de gerenciamento de finanças pessoais (Web e Desktop) com sincronização via Notion e persistência em PostgreSQL.
+
+<p>
+  <img src="https://img.shields.io/badge/.NET-11-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 11" />
+  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Dapper-2.1-0078D4?style=for-the-badge&logo=nuget&logoColor=white" alt="Dapper" />
+  <img src="https://img.shields.io/badge/Angular-22-DD0031?style=for-the-badge&logo=angular&logoColor=white" alt="Angular 22" />
+  <img src="https://img.shields.io/badge/TypeScript-6-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 6" />
+</p>
+<p>
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
+  <img src="https://img.shields.io/badge/Electron-45-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 45" />
+  <img src="https://img.shields.io/badge/Vitest-5-6E9F18?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest 5" />
+  <img src="https://img.shields.io/badge/Notion_API-000000?style=for-the-badge&logo=notion&logoColor=white" alt="Notion API" />
+  <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions" />
+</p>
+
+</div>
+
+---
+
+## Stack
+
+- **Backend:** ASP.NET Core Minimal API (`.NET 11`) + Dapper + Npgsql (`PostgreSQL`)
+- **Frontend:** Angular `22` + Tailwind CSS `4` + spartan/ui + Vitest `5`
+- **Desktop:** Electron `45` + electron-builder (`Windows` NSIS e `macOS` `.dmg`)
+- **Integração:** Notion API (importação e mapeamento dinâmico de colunas)
 
 ## Funcionalidades
 
-- **Visão geral**, com navegação por mês: totais de receitas e despesas com linha de tendência, receitas × despesas dos últimos 6 meses, despesas por categoria, ritmo de gastos comparado ao mês anterior, ranking de categorias, calendário de gastos e maiores gastos do mês. Os gráficos mostram os valores ao passar o mouse.
-- **Movimentações, Receitas e Despesas:** consultar, criar, editar e excluir.
-- **Notion:** escolha da base, mapeamento de colunas e importação das movimentações.
-- **Configurações:** perfil e dia em que o mês financeiro começa.
-- **Atualização do app desktop:** verifica, baixa e instala novas versões pela tela de Configurações.
+- **Visão geral (navegação mensal):** totais de receitas e despesas, comparativo receitas × despesas dos últimos 6 meses, despesas por categoria, ritmo de gastos acumulado vs. mês anterior, ranking de categorias, calendário de gastos e maiores gastos do mês (todos com tooltip interativo).
+- **Movimentações, Receitas e Despesas:** listagem, filtros, criação, edição e exclusão.
+- **Integração com Notion:** seleção da base de dados, mapeamento de colunas e importação sob demanda.
+- **Configurações:** perfil do usuário e definição do dia de início do mês financeiro.
+- **Atualizações do app desktop:** verificação, download e instalação de novas versões diretamente em **Configurações**.
 
 ### Limitações atuais
 
-- **Empréstimos e Categorias:** as telas existem, mas a API ainda não grava. Categorias são só leitura, tiradas das movimentações, e a lista de empréstimos vem sempre vazia.
-- **Sincronização de mão única:** importa do Notion só as páginas que ainda não existem no banco. Edições e exclusões feitas no Notion depois disso não são refletidas, e nada é enviado ao Notion.
+- **Empréstimos e Categorias:** as telas existem, mas a API ainda é somente leitura (categorias derivadas das movimentações e lista de empréstimos vazia).
+- **Sincronização unidirecional:** importa do Notion apenas páginas ainda não presentes no banco. Edições/exclusões posteriores não são sincronizadas e nada é enviado de volta ao Notion.
 - **Transferências entre contas próprias** contam como receita e despesa nos totais e gráficos.
-- **A API não tem autenticação.** A senha cadastrada em Configurações não protege as rotas; use apenas na sua máquina e não exponha a porta `5130` na rede.
+- **Sem autenticação na API:** a senha em Configurações não protege as rotas HTTP. Execute apenas localmente e não exponha a porta `5130` na rede.
 
 ## Pré-requisitos
 
@@ -38,35 +64,33 @@ cd Controle-Gastos-Notion
 
 ### 2. Criar o banco de dados PostgreSQL
 
-Crie um banco novo e vazio e execute o script de schema:
+Crie um banco vazio e aplique o schema inicial:
 
 ```bash
 createdb controle_gastos
 psql -d controle_gastos -f backend/database/schema.sql
 ```
 
-Use o mesmo nome de banco em `DB_NAME` no passo 4. O script cria o schema `money_os` com as tabelas `ccn_transacoes`, `ccn_sync_logs`, a view `vw_resumo_mensal` e os índices necessários.
+Use o mesmo nome em `DB_NAME` no passo 4. O script cria o schema `money_os`, as tabelas `ccn_transacoes` e `ccn_sync_logs`, a view `vw_resumo_mensal` e os índices.
 
 ### 3. Criar a integração no Notion
 
 1. Acesse [notion.so/my-integrations](https://www.notion.so/my-integrations) e crie uma **integração interna** (*Internal integration*).
-2. Copie o **Internal Integration Secret** (começa com `ntn_...`).
-3. Abra a sua base de movimentações no Notion, clique em **`...` → Connections / Conexões** e compartilhe a base com a integração criada.
+2. Copie o **Internal Integration Secret** (`ntn_...`).
+3. Na sua base do Notion, abra **`...` → Connections / Conexões** e compartilhe a base com a integração.
 
 ### 4. Configurar variáveis de ambiente do backend
-
-Copie o arquivo de exemplo e preencha com suas credenciais locais:
 
 ```bash
 cp backend/.env.example backend/.env
 ```
 
-Variáveis esperadas em `backend/.env`:
+Preencha em `backend/.env`:
 
 - `DB_HOST` (padrão `localhost`), `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` *(ou `ConnectionStrings__NotionFinanceiro`)*
-- `NOTION_DATABASE_ID` *(opcional se você escolher a base diretamente na tela de Configurações)*
+- `NOTION_DATABASE_ID` *(opcional se você escolher a base na tela de Configurações)*
 
-> Nunca faça commit de arquivos `.env`.
+> **Atenção:** nunca faça commit de arquivos `.env`.
 
 ### 5. Instalar dependências
 
@@ -81,17 +105,17 @@ npm install
 
 ### 6. Conectar o Notion e mapear colunas
 
-Com o backend e o frontend rodando:
+Com backend e frontend em execução:
 
-1. Abra **Configurações → Integração com o Notion**.
+1. Acesse **Configurações → Integração com o Notion**.
 2. Cole o token da integração e clique em **Conectar**.
-3. Clique em **Carregar bases**, escolha a sua base e clique em **Salvar base**.
-4. Confira o **Mapeamento de colunas** sugerido (Descrição, Data, Valor, Tipo, Banco, Categoria e quais valores de Tipo representam receita) e clique em **Salvar mapeamento**.
-5. Clique em **Sincronizar agora** para importar as movimentações.
+3. Clique em **Carregar bases**, selecione a base e clique em **Salvar base**.
+4. Revise o **Mapeamento de colunas** sugerido (Descrição, Data, Valor, Tipo, Banco, Categoria e valores de Tipo para receita) e clique em **Salvar mapeamento**.
+5. Clique em **Sincronizar agora**.
 
 ## Executando o Projeto
 
-> A API .NET roda separadamente na porta `5130` e precisa estar ativa tanto para a versão web quanto para a versão desktop.
+> **Importante:** a API .NET precisa estar ativa na porta `5130` tanto para a versão **web** quanto para a versão **desktop**.
 
 ### Backend (API .NET)
 
@@ -109,14 +133,14 @@ cd frontend
 npm start
 ```
 
-- Abre em `http://localhost:4200` com proxy de `/api` para `http://localhost:5130`.
+- Disponível em `http://localhost:4200` (proxy de `/api` → `http://localhost:5130`).
 
 ### Frontend Desktop (Electron)
 
 ```bash
 cd frontend
 
-# Desenvolvimento (sobe Angular + Electron com hot reload)
+# Desenvolvimento (Angular + Electron com hot reload)
 npm run desktop:dev
 
 # Build desempacotado para teste rápido (gera frontend/release/)
@@ -126,32 +150,34 @@ npm run desktop:build
 npm run desktop:dist
 ```
 
-- Para apontar o app desktop para outro endereço de API, defina a variável `CONTROLE_GASTOS_API_URL` (padrão: `http://localhost:5130`).
+- Para apontar o app desktop para outra API, defina `CONTROLE_GASTOS_API_URL` (padrão: `http://localhost:5130`).
 
 ## Publicar uma versão desktop
 
-O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) roda quando uma tag `v*` é enviada ao GitHub. Ele gera o instalador do **Windows** e o envia ao GitHub Releases. O `.dmg` do macOS não é gerado pelo workflow; use `npm run desktop:dist` em um Mac.
+O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é disparado quando uma tag `v*` é enviada ao GitHub. Ele compila o instalador do **Windows** e publica diretamente no GitHub Releases (`releaseType: "release"` em `frontend/package.json`).
+
+> **Nota:** o `.dmg` do macOS não é gerado pelo workflow; rode `npm run desktop:dist` em um Mac.
 
 1. Atualize `version` em `frontend/package.json` e faça o commit.
-2. Crie e envie a tag com o mesmo número:
+2. Crie e envie a tag correspondente:
 
    ```bash
    git tag v1.0.1
    git push origin v1.0.1
    ```
 
-3. Quando o workflow terminar, abra a release em **Releases** no GitHub. O electron-builder a cria como rascunho por padrão: publique-a para que os apps instalados a encontrem.
+3. Acompanhe a geração na aba **Actions → Release Desktop**.
 
-O repositório que recebe as releases, e onde o app procura atualizações, é o de `build.publish` em `frontend/package.json`. No app instalado, a atualização fica em **Configurações → Atualizações do aplicativo**.
+No app instalado, as atualizações ficam em **Configurações → Atualizações do aplicativo**.
 
 ## Testes e Build
 
 ```bash
-# Testes do backend
+# Backend
 cd backend
 dotnet test
 
-# Testes e build de produção do frontend
+# Frontend
 cd frontend
 npm test
 npm run build
@@ -159,36 +185,36 @@ npm run build
 
 Os testes não acessam o banco real nem a API do Notion.
 
-## Estrutura do projeto
+## Estrutura do Projeto
 
-```
-.github/workflows/               # release do app desktop
+```text
+.github/workflows/               # release automática do app desktop
 backend/
 ├── database/schema.sql          # schema inicial do PostgreSQL
 ├── src/ControleGastos.Api/
-│   ├── Features/<Nome>/         # contratos, repositório (SQL) e rotas de cada funcionalidade
+│   ├── Features/<Nome>/         # contratos, repositório (SQL) e rotas por feature
 │   ├── Common/                  # conexão, períodos, logs e segurança
-│   └── Program.cs               # injeção de dependência e registro das rotas
+│   └── Program.cs               # DI e registro das rotas
 └── tests/ControleGastos.Api.Tests/
 frontend/
-├── electron/                    # janela desktop, atualização e ícones
+├── electron/                    # janela desktop, auto-update e ícones
 ├── libs/ui/                     # componentes spartan/ui
 └── src/app/
-    ├── core/                    # modelos, chamadas HTTP, stores e formatação
+    ├── core/                    # modelos, HTTP, stores e formatação
     ├── features/                # uma pasta por tela
     ├── layout/                  # menu lateral e cabeçalho
-    └── shared/                  # componentes e gráficos reutilizados
+    └── shared/                  # componentes e gráficos reutilizáveis
 ```
 
-O backend segue **Vertical Slice Architecture**: o código é organizado por funcionalidade, e não por camada técnica.
+O backend adota **Vertical Slice Architecture**, organizando o código por funcionalidade em vez de camadas técnicas.
 
 ## Onde ficam os dados
 
-- **Movimentações:** no PostgreSQL.
-- **Perfil, preferências, senha (hash), token do Notion (cifrado), base escolhida e mapeamento:** em `~/.controle-gastos/app-state.json`, na máquina que roda a API. O caminho pode ser alterado com a configuração `AppState:Path`.
+- **Movimentações:** PostgreSQL (`money_os`).
+- **Perfil, preferências, senha (hash), token do Notion (cifrado), base selecionada e mapeamento:** `~/.controle-gastos/app-state.json` na máquina que executa a API (configurável via `AppState:Path`).
 
-## Documentação
+## Documentação interna
 
-- [`CLAUDE.md`](CLAUDE.md): mapa de rotas, endpoints, stores e componentes, também usado por agentes de IA.
-- [`backend/CLAUDE.md`](backend/CLAUDE.md): regras do banco, conversões e sincronização.
+- [`CLAUDE.md`](CLAUDE.md): mapa de rotas, endpoints, stores e componentes.
+- [`backend/CLAUDE.md`](backend/CLAUDE.md): regras de banco, conversões e sincronização.
 - [`frontend/CLAUDE.md`](frontend/CLAUDE.md): convenções do Angular.
