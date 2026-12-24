@@ -27,6 +27,8 @@ interface DesktopUpdateStatus {
   readonly version?: string;
   readonly percent?: number;
   readonly message?: string;
+  /** The app cannot install the update itself (macOS): the user downloads it. */
+  readonly manual?: boolean;
 }
 
 interface DesktopBridge {
@@ -521,7 +523,9 @@ export class Settings {
 
   protected async downloadUpdate(): Promise<void> {
     if (!this._desktop?.downloadUpdate) return;
-    this.updateStatus.set({ state: 'downloading', percent: 0 });
+    if (!this.updateStatus().manual) {
+      this.updateStatus.set({ state: 'downloading', percent: 0 });
+    }
     const res = await this._desktop.downloadUpdate();
     if (!res.ok) {
       this.updateStatus.set({

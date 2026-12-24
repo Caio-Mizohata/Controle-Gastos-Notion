@@ -150,7 +150,7 @@ npm run desktop:dev
 # Build desempacotado para teste rápido (gera frontend/release/)
 npm run desktop:build
 
-# Gerar instalador (Windows NSIS no Windows; macOS .dmg arm64/x64 em um Mac)
+# Gerar instalador (Windows NSIS no Windows; macOS .dmg arm64 em um Mac Apple Silicon)
 npm run desktop:dist
 ```
 
@@ -170,21 +170,33 @@ Inclua a origem do site em `Auth__AllowedOrigins__0` e o host da API em `Allowed
 
 ## Publicar uma versão desktop
 
-O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é disparado quando uma tag `v*` é enviada ao GitHub. Ele compila o instalador do **Windows** e publica diretamente no GitHub Releases (`releaseType: "release"` em `frontend/package.json`).
-
-> **Nota:** o `.dmg` do macOS não é gerado pelo workflow; rode `npm run desktop:dist` em um Mac.
+O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é disparado quando uma tag `v*` é enviada ao GitHub. Ele compila o instalador do **Windows** e depois os do **macOS**, e publica diretamente no GitHub Releases (`releaseType: "release"` em `frontend/package.json`).
 
 1. Atualize `version` em `frontend/package.json` e faça o commit.
 2. Crie e envie a tag correspondente:
 
    ```bash
-   git tag v1.1.0
-   git push origin v1.1.0
+   git tag v1.2.0
+   git push origin v1.2.0
    ```
 
 3. Acompanhe a geração na aba **Actions → Release Desktop**.
 
-No app instalado, as atualizações ficam em **Configurações → Atualizações do aplicativo**.
+No app instalado, as atualizações ficam em **Configurações → Atualizações do aplicativo**. No Windows o app baixa e instala; no macOS ele avisa da nova versão e abre a página de download.
+
+### Instalar no macOS
+
+1. Baixe o `.dmg`. Só há versão `arm64`, para Macs com Apple Silicon (Macs Intel não são suportados).
+2. Arraste o app para **Aplicativos** e abra. O app não é assinado com certificado da Apple, então o macOS bloqueia a primeira abertura.
+3. Libere em **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**.
+
+Depois de atualizar, o macOS pode pedir acesso às Chaves para ler a sessão salva.
+
+Um app aberto pelo Finder não lê as variáveis do terminal. Para apontar para outra API, abra assim:
+
+```bash
+open -a "Controle de Gastos" --env CONTROLE_GASTOS_API_URL=https://sua-api.exemplo.com
+```
 
 ## Testes e Build
 

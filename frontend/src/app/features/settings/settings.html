@@ -619,7 +619,7 @@
         <div class="flex flex-wrap items-center gap-2">
           @if (updateStatus().state === 'available') {
             <button type="button" hlmBtn size="sm" (click)="downloadUpdate()">
-              Baixar atualização
+              {{ updateStatus().manual ? 'Abrir página de download' : 'Baixar atualização' }}
             </button>
           } @else if (updateStatus().state === 'downloaded') {
             <button type="button" hlmBtn size="sm" (click)="installUpdate()">

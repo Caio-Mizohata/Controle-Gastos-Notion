@@ -18,6 +18,7 @@ const { isSameSite, resolveApiOrigin } = require('./api-origin.cjs');
 const { SessionCookieStore } = require('./session-cookie.cjs');
 
 const APP_SCHEME = 'app';
+const DOWNLOAD_PAGE = 'https://github.com/Caio-Mizohata/Controle-Gastos-Notion/releases/latest';
 const APP_ORIGIN = `${APP_SCHEME}://controle-gastos`;
 const DEV_URL = (process.env.ELECTRON_RENDERER_URL || '').replace(/\/+$/, '');
 const BROWSER_DIR = path.resolve(__dirname, '../dist/frontend/browser');
@@ -200,7 +201,9 @@ function createWindow() {
 
 function registerUpdateHandlers() {
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // macOS only installs updates signed with an Apple certificate, which this app does not have.
+  const manual = process.platform === 'darwin';
+  autoUpdater.autoInstallOnAppQuit = !manual;
 
   const sendStatus = (payload) => {
     for (const win of BrowserWindow.getAllWindows()) {
@@ -212,7 +215,7 @@ function registerUpdateHandlers() {
 
   autoUpdater.on('checking-for-update', () => sendStatus({ state: 'checking' }));
   autoUpdater.on('update-available', (info) =>
-    sendStatus({ state: 'available', version: info.version }),
+    sendStatus({ state: 'available', version: info.version, manual }),
   );
   autoUpdater.on('update-not-available', (info) =>
     sendStatus({ state: 'not-available', version: info.version }),
@@ -250,6 +253,10 @@ function registerUpdateHandlers() {
 
   ipcMain.handle('desktop:download-update', async () => {
     try {
+      if (manual) {
+        await shell.openExternal(DOWNLOAD_PAGE);
+        return { ok: true };
+      }
       await autoUpdater.downloadUpdate();
       return { ok: true };
     } catch (error) {
