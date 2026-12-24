@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { email, form, FormField, minLength, required, submit, validate } from '@angular/forms/signals';
+import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
 import { lucideChevronLeft, lucideChevronRight, lucideRefreshCw } from '@ng-icons/lucide';
 import { HlmBadgeImports } from '@spartan-ng/helm/badge';
@@ -10,6 +11,7 @@ import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import {
+  AuthStore,
   CategoriesStore,
   DashboardStore,
   NotionIntegration,
@@ -58,6 +60,8 @@ interface DesktopBridge {
 })
 export class Settings {
   protected readonly settingsStore = inject(SettingsStore);
+  protected readonly auth = inject(AuthStore);
+  private readonly _router = inject(Router);
   private readonly _notionIntegration = inject(NotionIntegration);
   private readonly _transactionsStore = inject(TransactionsStore);
   private readonly _categoriesStore = inject(CategoriesStore);
@@ -78,12 +82,9 @@ export class Settings {
   protected readonly profileSubmitted = signal(false);
   protected readonly profileModel = signal({
     name: this.settingsStore.settings().profile.name,
-    email: this.settingsStore.settings().profile.email,
   });
   protected readonly profileForm = form(this.profileModel, (s) => {
     required(s.name, { message: 'Informe seu nome.' });
-    required(s.email, { message: 'Informe seu e-mail.' });
-    email(s.email, { message: 'Informe um e-mail válido.' });
   });
 
   // Preferências
@@ -109,6 +110,15 @@ export class Settings {
         : { kind: 'mismatch', message: 'As senhas não coincidem.' },
     );
   });
+
+  protected readonly emailSubmitted = signal(false);
+  protected readonly emailModel = signal({ newEmail: '', currentPassword: '' });
+  protected readonly emailForm = form(this.emailModel, (s) => {
+    required(s.newEmail, { message: 'Informe o novo e-mail.' });
+    email(s.newEmail, { message: 'Informe um e-mail válido.' });
+    required(s.currentPassword, { message: 'Informe a senha atual.' });
+  });
+  protected readonly signingOutAll = signal(false);
 
   // Notion (token mantido apenas em memória durante o envio e limpo após conectar)
   protected readonly notionToken = signal('');
@@ -162,7 +172,6 @@ export class Settings {
       const current = this.settingsStore.settings();
       this.profileModel.set({
         name: current.profile.name,
-        email: current.profile.email,
       });
       this.monthStartDayDraft.set(current.preferences.monthStartDay);
       if (current.notion.databaseId && !this.selectedDatabaseId()) {
@@ -205,7 +214,7 @@ export class Settings {
       try {
         await this.settingsStore.updateProfile({
           name: value.name.trim(),
-          email: value.email.trim(),
+          email: this.settingsStore.settings().profile.email,
         });
         this.profileSubmitted.set(false);
         this._openNotice('Alterações salvas', 'Os dados do perfil foram atualizados.', 'success');
@@ -266,6 +275,36 @@ export class Settings {
         // Error toast is handled by apiErrorInterceptor.
       }
     });
+  }
+
+  protected changeEmail(event: Event): void {
+    event.preventDefault();
+    this.emailSubmitted.set(true);
+
+    submit(this.emailForm, async () => {
+      const value = this.emailModel();
+      try {
+        await this.auth.changeEmail(value.currentPassword, value.newEmail.trim());
+        this.emailModel.set({ newEmail: '', currentPassword: '' });
+        this.emailForm().reset();
+        this.emailSubmitted.set(false);
+        this._openNotice('E-mail alterado', 'Use o novo e-mail no próximo acesso.', 'success');
+      } catch {
+        // Error toast is handled by apiErrorInterceptor.
+      }
+    });
+  }
+
+  protected async signOutEverywhere(): Promise<void> {
+    this.signingOutAll.set(true);
+    try {
+      await this.auth.logoutAll();
+      await this._router.navigateByUrl('/login');
+    } catch {
+      // Error toast is handled by apiErrorInterceptor; the session is still active.
+    } finally {
+      this.signingOutAll.set(false);
+    }
   }
 
   protected onNotionTokenInput(event: Event): void {

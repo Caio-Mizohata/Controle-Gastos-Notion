@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
-  flushInitialApiRequests,
+  flushInitialApiRequests, signIn,
   TEST_REFERENCE_DATE,
   TEST_SETTINGS,
 } from '../../testing/http-test-helpers';
@@ -31,6 +31,7 @@ describe('Domain stores (API-backed)', () => {
     });
 
     httpMock = TestBed.inject(HttpTestingController);
+    signIn();
     appRef = TestBed.inject(ApplicationRef);
     settingsStore = TestBed.inject(SettingsStore);
     categoriesStore = TestBed.inject(CategoriesStore);

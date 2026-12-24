@@ -7,6 +7,7 @@ namespace ControleGastos.Api.Features.Dashboard;
 public interface IDashboardRepository
 {
     Task<DashboardSummaryDto> GetSummaryAsync(
+        Guid userId,
         DateOnly referenceDate,
         int monthStartDay = 1,
         CancellationToken cancellationToken = default);
@@ -15,6 +16,7 @@ public interface IDashboardRepository
 public sealed class DashboardRepository(IDatabaseConnectionFactory db) : IDashboardRepository
 {
     public async Task<DashboardSummaryDto> GetSummaryAsync(
+        Guid userId,
         DateOnly referenceDate,
         int monthStartDay = 1,
         CancellationToken cancellationToken = default)
@@ -35,11 +37,11 @@ public sealed class DashboardRepository(IDatabaseConnectionFactory db) : IDashbo
                 COALESCE(SUM(ABS(valor)) FILTER (WHERE LOWER(TRIM(tipo)) IN ('receita', 'entrada', 'income')), 0) AS income_total,
                 COALESCE(SUM(ABS(valor)) FILTER (WHERE LOWER(TRIM(tipo)) NOT IN ('receita', 'entrada', 'income')), 0) AS expense_total
             FROM money_os.ccn_transacoes
-            WHERE data_transacao >= @Start AND data_transacao <= @End
+            WHERE user_id = @UserId AND data_transacao >= @Start AND data_transacao <= @End
             """;
 
         var totals = await conn.QuerySingleAsync<PeriodTotalsRow>(
-            new CommandDefinition(totalsSql, new { Start = currentStart, End = currentEnd }, cancellationToken: cancellationToken));
+            new CommandDefinition(totalsSql, new { UserId = userId, Start = currentStart, End = currentEnd }, cancellationToken: cancellationToken));
 
         var incomeCents = DomainMappers.ToCents(totals.income_total);
         var expenseCents = DomainMappers.ToCents(totals.expense_total);
@@ -55,14 +57,14 @@ public sealed class DashboardRepository(IDatabaseConnectionFactory db) : IDashbo
                     COALESCE(total_receitas, 0) AS total_receitas,
                     COALESCE(total_despesas, 0) AS total_despesas
                 FROM money_os.vw_resumo_mensal
-                WHERE mes_referencia >= @WindowStart AND mes_referencia <= @WindowEnd
+                WHERE user_id = @UserId AND mes_referencia >= @WindowStart AND mes_referencia <= @WindowEnd
                 ORDER BY mes_referencia ASC
                 """;
 
             var viewRows = (await conn.QueryAsync<MonthlyViewRow>(
                 new CommandDefinition(
                     monthlyViewSql,
-                    new { WindowStart = windowStart, WindowEnd = windowEnd },
+                    new { UserId = userId, WindowStart = windowStart, WindowEnd = windowEnd },
                     cancellationToken: cancellationToken)))
                 .ToDictionary(r => (r.mes_referencia.Year, r.mes_referencia.Month));
 
@@ -86,13 +88,13 @@ public sealed class DashboardRepository(IDatabaseConnectionFactory db) : IDashbo
                     tipo,
                     valor
                 FROM money_os.ccn_transacoes
-                WHERE data_transacao >= @WindowStart AND data_transacao <= @WindowEnd
+                WHERE user_id = @UserId AND data_transacao >= @WindowStart AND data_transacao <= @WindowEnd
                 """;
 
             var windowRows = (await conn.QueryAsync<WindowRow>(
                 new CommandDefinition(
                     rangeSql,
-                    new { WindowStart = windowStart, WindowEnd = windowEnd },
+                    new { UserId = userId, WindowStart = windowStart, WindowEnd = windowEnd },
                     cancellationToken: cancellationToken))).ToList();
 
             series = sixPeriods.Select(p =>
@@ -129,7 +131,7 @@ public sealed class DashboardRepository(IDatabaseConnectionFactory db) : IDashbo
                 COALESCE(NULLIF(TRIM(categoria), ''), 'Sem categoria') AS categoria,
                 COALESCE(SUM(ABS(valor)), 0) AS total_valor
             FROM money_os.ccn_transacoes
-            WHERE data_transacao >= @Start
+            WHERE user_id = @UserId AND data_transacao >= @Start
               AND data_transacao <= @End
               AND LOWER(TRIM(tipo)) NOT IN ('receita', 'entrada', 'income')
             GROUP BY COALESCE(NULLIF(TRIM(categoria), ''), 'Sem categoria')
@@ -137,7 +139,7 @@ public sealed class DashboardRepository(IDatabaseConnectionFactory db) : IDashbo
             """;
 
         var categoryRows = await conn.QueryAsync<CategoryTotalRow>(
-            new CommandDefinition(categorySql, new { Start = currentStart, End = currentEnd }, cancellationToken: cancellationToken));
+            new CommandDefinition(categorySql, new { UserId = userId, Start = currentStart, End = currentEnd }, cancellationToken: cancellationToken));
 
         var mergedCategories = new Dictionary<string, (string Name, decimal Total)>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in categoryRows)
@@ -172,13 +174,13 @@ public sealed class DashboardRepository(IDatabaseConnectionFactory db) : IDashbo
                 data_transacao,
                 valor
             FROM money_os.ccn_transacoes
-            WHERE data_transacao >= @Start AND data_transacao <= @End
+            WHERE user_id = @UserId AND data_transacao >= @Start AND data_transacao <= @End
             ORDER BY data_transacao DESC, id DESC
             LIMIT 5
             """;
 
         var recentRows = await conn.QueryAsync<TransactionsRepository.TransactionRow>(
-            new CommandDefinition(recentSql, new { Start = currentStart, End = currentEnd }, cancellationToken: cancellationToken));
+            new CommandDefinition(recentSql, new { UserId = userId, Start = currentStart, End = currentEnd }, cancellationToken: cancellationToken));
 
         var recentTransactions = recentRows.Select(TransactionsRepository.MapRow).ToList();
 

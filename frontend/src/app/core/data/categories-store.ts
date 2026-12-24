@@ -1,15 +1,19 @@
 import { httpResource } from '@angular/common/http';
 import { computed, inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { Session } from '../auth/session';
 import { API_BASE_URL, ApiClient } from '../http';
 import { Category, CreateCategoryInput } from '../models';
 
 @Service()
 export class CategoriesStore {
   private readonly _baseUrl = inject(API_BASE_URL);
+  private readonly _session = inject(Session);
   private readonly _api = inject(ApiClient);
 
-  private readonly _resource = httpResource<Category[]>(() => `${this._baseUrl}/categories`);
+  private readonly _resource = httpResource<Category[]>(() =>
+    this._session.authenticated() ? `${this._baseUrl}/categories` : undefined,
+  );
 
   readonly categories = computed<readonly Category[]>(() =>
     this._resource.hasValue() ? this._resource.value() : [],
@@ -59,13 +63,19 @@ export class CategoriesStore {
       }),
     );
     const current = this.categories();
-    this._resource.set(current.map((item) => (item.id === id ? updated : item)));
+    this._resource.set(
+      current.map((item) =>
+        item.id === id && item.scope === input.scope ? updated : item,
+      ),
+    );
     return updated;
   }
 
-  async remove(id: string): Promise<void> {
-    await firstValueFrom(this._api.deleteCategory(id));
+  async remove(id: string, scope?: Category['scope']): Promise<void> {
+    await firstValueFrom(this._api.deleteCategory(id, scope));
     const current = this.categories();
-    this._resource.set(current.filter((item) => item.id !== id));
+    this._resource.set(
+      current.filter((item) => !(item.id === id && (!scope || item.scope === scope))),
+    );
   }
 }

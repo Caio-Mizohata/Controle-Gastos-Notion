@@ -47,7 +47,7 @@ Aplicação de gerenciamento de finanças pessoais (Web e Desktop) com sincroniz
 - **Empréstimos e Categorias:** as telas existem, mas a API ainda é somente leitura (categorias derivadas das movimentações e lista de empréstimos vazia).
 - **Sincronização unidirecional:** importa do Notion apenas páginas ainda não presentes no banco. Edições/exclusões posteriores não são sincronizadas e nada é enviado de volta ao Notion.
 - **Transferências entre contas próprias** contam como receita e despesa nos totais e gráficos.
-- **Sem autenticação na API:** a senha em Configurações não protege as rotas HTTP. Execute apenas localmente e não exponha a porta `5130` na rede.
+- **Acesso por conta:** a API exige login, e cada conta vê só os próprios dados. As telas de login ainda estão em desenvolvimento. Não exponha a porta `5130` na rede sem HTTPS.
 
 ## Pré-requisitos
 
@@ -90,7 +90,7 @@ cp backend/.env.example backend/.env
 Preencha em `backend/.env`:
 
 - `DB_HOST` (padrão `localhost`), `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` *(ou `ConnectionStrings__NotionFinanceiro`)*
-- `NOTION_DATABASE_ID` *(opcional se você escolher a base na tela de Configurações)*
+- `Auth__AllowRegistration` *(`true` só para criar sua conta; depois volte para `false`)*
 
 > **Atenção:** nunca faça commit de arquivos `.env`.
 
@@ -105,10 +105,11 @@ cd frontend
 npm install
 ```
 
-### 6. Conectar o Notion e mapear colunas
+### 6. Criar a conta, conectar o Notion e mapear colunas
 
 Com backend e frontend em execução:
 
+1. Abra o app e clique em **Criar conta** (só aparece com `Auth__AllowRegistration=true`). Depois volte a opção para `false` e reinicie a API.
 1. Acesse **Configurações → Integração com o Notion**.
 2. Cole o token da integração e clique em **Conectar**.
 3. Clique em **Carregar bases**, selecione a base e clique em **Salvar base**.
@@ -152,7 +153,19 @@ npm run desktop:build
 npm run desktop:dist
 ```
 
-- Para apontar o app desktop para outra API, defina `CONTROLE_GASTOS_API_URL` (padrão: `http://localhost:5130`).
+- Para apontar o app desktop para outra API, defina `CONTROLE_GASTOS_API_URL` (padrão: `http://localhost:5130`). Fora do próprio computador, o endereço precisa usar HTTPS.
+
+### Servir a versão web em produção
+
+Sirva o resultado de `npm run build` e o caminho `/api` na mesma origem, com HTTPS, e envie estes cabeçalhos (o app desktop já os aplica):
+
+```text
+Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+```
+
+Inclua a origem do site em `Auth__AllowedOrigins__0` e o host da API em `AllowedHosts`.
 
 ## Publicar uma versão desktop
 
@@ -213,7 +226,8 @@ O backend adota **Vertical Slice Architecture**, organizando o código por funci
 ## Onde ficam os dados
 
 - **Movimentações:** PostgreSQL (`money_os`).
-- **Perfil, preferências, senha (hash), token do Notion (cifrado), base selecionada e mapeamento:** `~/.controle-gastos/app-state.json` na máquina que executa a API (configurável via `AppState:Path`).
+- **Perfil, preferências, senha (hash), token do Notion (cifrado), base selecionada e mapeamento:** tabela `money_os.usuarios`.
+- **Chaves que cifram o token do Notion:** `~/.controle-gastos/keys` na máquina que executa a API (configurável via `DataProtection:KeysPath`).
 
 ## Documentação interna
 

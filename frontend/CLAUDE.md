@@ -65,6 +65,7 @@ Mapa de arquivos em `../CLAUDE.md`.
 - **Leitura**: `httpResource` dentro do store (`core/data/*-store.ts`), expondo `computed` com valor padrão quando `!hasValue()`.
 - **Escrita**: método no `ApiClient` + `firstValueFrom` no store, atualizando o recurso com `.set()` (sem refetch). Componentes não usam `HttpClient`.
 - **Erros HTTP**: o `apiErrorInterceptor` já mostra o toast; não duplique no componente.
+- **Sessão**: o token fica em cookie HttpOnly; nunca o guarde em signal ou storage. Todo `httpResource` novo devolve `undefined` sem `Session.authenticated()`, e estado por usuário em store é zerado ao trocar `Session.userId`.
 - **Forms**: Signal Forms (`@angular/forms/signals`). Referência: `shared/transaction-dialog.ts`.
 - **Dinheiro e datas**: `amountCents` sempre positivo (o sinal vem de `type`); usar `core/format` (`formatCurrency`, `parseMaskedCurrencyToCents`, `getPeriodRange`, `isDateInPeriod`). `date` é string ISO, sem `Date` para parsing.
-- **Testes**: `TestBed` + `provideHttpClientTesting`, `flushInitialApiRequests` e fixtures de `testing/http-test-helpers.ts`, data fixada com `SettingsStore.setReferenceDate(TEST_REFERENCE_DATE)`. Ao criar um `GET` novo, acrescente o flush no helper.
+- **Testes**: `TestBed` + `provideHttpClientTesting`, `signIn()` (sem ele os stores não buscam nada), `flushInitialApiRequests` e fixtures de `testing/http-test-helpers.ts`, data fixada com `SettingsStore.setReferenceDate(TEST_REFERENCE_DATE)`. Ao criar um `GET` novo, acrescente o flush no helper.

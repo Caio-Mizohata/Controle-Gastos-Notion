@@ -26,6 +26,7 @@ public sealed class ReadEndpointsTests : IClassFixture<WebApplicationFactory<Pro
             builder.UseEnvironment("Testing");
             builder.ConfigureServices(services =>
             {
+                services.AddTestSession();
                 services.RemoveAll<IDatabaseConnectionFactory>();
                 services.RemoveAll<IDashboardRepository>();
                 services.RemoveAll<ITransactionsRepository>();
@@ -46,7 +47,7 @@ public sealed class ReadEndpointsTests : IClassFixture<WebApplicationFactory<Pro
     [Fact]
     public async Task GetDashboardSummary_ReturnsAggregatedPayload()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
         var response = await client.GetAsync("/api/dashboard/summary?referenceDate=2026-12-21");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -59,7 +60,7 @@ public sealed class ReadEndpointsTests : IClassFixture<WebApplicationFactory<Pro
     [Fact]
     public async Task GetTransactionsCategoriesLoansAndSettings_ReturnOk()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
 
         var txRes = await client.GetAsync("/api/transactions");
         Assert.Equal(HttpStatusCode.OK, txRes.StatusCode);
@@ -93,7 +94,7 @@ public sealed class ReadEndpointsTests : IClassFixture<WebApplicationFactory<Pro
 
     private sealed class StubDashboardRepository : IDashboardRepository
     {
-        public Task<DashboardSummaryDto> GetSummaryAsync(DateOnly referenceDate, int monthStartDay = 1, CancellationToken ct = default) =>
+        public Task<DashboardSummaryDto> GetSummaryAsync(Guid userId, DateOnly referenceDate, int monthStartDay = 1, CancellationToken ct = default) =>
             Task.FromResult(new DashboardSummaryDto(
                 PeriodLabel: "Dezembro 2026",
                 PeriodStart: "2026-12-01",
@@ -109,61 +110,67 @@ public sealed class ReadEndpointsTests : IClassFixture<WebApplicationFactory<Pro
 
     private sealed class StubTransactionsRepository : ITransactionsRepository
     {
-        public Task<IReadOnlyList<TransactionDto>> ListAsync(TransactionQueryFilter filter, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<TransactionDto>> ListAsync(Guid userId, TransactionQueryFilter filter, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<TransactionDto>>([
                 new TransactionDto("1", "Salário", "income", "cat-salario", "Santander", "2026-12-05", 520_000),
             ]);
 
-        public Task<TransactionDto> CreateAsync(TransactionWriteCommand command, CancellationToken ct = default) =>
+        public Task<TransactionDto> CreateAsync(Guid userId, TransactionWriteCommand command, CancellationToken ct = default) =>
             Task.FromResult(new TransactionDto("99", command.Title, command.Type, DomainMappers.ToCategoryId(command.CategoryName), command.Bank, command.Date.ToString("yyyy-MM-dd"), command.AmountCents));
 
-        public Task<TransactionDto?> UpdateAsync(long id, TransactionWriteCommand command, CancellationToken ct = default) =>
+        public Task<TransactionDto?> UpdateAsync(Guid userId, long id, TransactionWriteCommand command, CancellationToken ct = default) =>
             Task.FromResult<TransactionDto?>(id == 1
                 ? new TransactionDto("1", command.Title, command.Type, DomainMappers.ToCategoryId(command.CategoryName), command.Bank, command.Date.ToString("yyyy-MM-dd"), command.AmountCents)
                 : null);
 
-        public Task<bool> DeleteAsync(long id, CancellationToken ct = default) =>
+        public Task<bool> DeleteAsync(Guid userId, long id, CancellationToken ct = default) =>
             Task.FromResult(id == 1);
     }
 
     private sealed class StubCategoriesRepository : ICategoriesRepository
     {
-        public Task<IReadOnlyList<CategoryDto>> ListAsync(CancellationToken ct = default) =>
+        public Task<IReadOnlyList<CategoryDto>> ListAsync(Guid userId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CategoryDto>>([
                 new CategoryDto("cat-transferencia", "Transferência", "transaction", "both"),
             ]);
 
-        public Task<IReadOnlyList<CategorySummaryDto>> ListSummaryAsync(DateOnly start, DateOnly end, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<CategorySummaryDto>> ListSummaryAsync(Guid userId, DateOnly start, DateOnly end, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CategorySummaryDto>>([]);
+
+        public Task<CategoryWriteResult> CreateAsync(Guid userId, CategoryWriteCommand command, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CategoryWriteResult> UpdateAsync(Guid userId, string id, CategoryWriteCommand command, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CategoryDeleteResult> DeleteAsync(Guid userId, string id, string? scope = null, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class StubLoansRepository : ILoansRepository
     {
-        public Task<IReadOnlyList<LoanDto>> ListAsync(CancellationToken ct = default) =>
+        public Task<IReadOnlyList<LoanDto>> ListAsync(Guid userId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<LoanDto>>([]);
 
-        public Task<LoanDto> CreateAsync(LoanWriteCommand command, CancellationToken ct = default) =>
+        public Task<LoanDto> CreateAsync(Guid userId, LoanWriteCommand command, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
-        public Task<LoanDto?> UpdateAsync(long id, LoanWriteCommand command, CancellationToken ct = default) =>
+        public Task<LoanDto?> UpdateAsync(Guid userId, long id, LoanWriteCommand command, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
-        public Task<bool> DeleteAsync(long id, CancellationToken ct = default) =>
+        public Task<bool> DeleteAsync(Guid userId, long id, CancellationToken ct = default) =>
             throw new NotSupportedException();
     }
 
     private sealed class StubSettingsRepository : ISettingsRepository
     {
-        public Task<UserSettingsDto> GetAsync(CancellationToken ct = default) =>
+        public Task<UserSettingsDto> GetAsync(Guid userId, CancellationToken ct = default) =>
             Task.FromResult(new UserSettingsDto(
                 new UserProfileDto("Usuário Teste", "usuario@exemplo.com"),
                 new UserPreferencesDto("BRL", 1),
                 new NotionIntegrationStatusDto(true, LastSyncAt: "2026-12-21T17:00:00Z")));
 
-        public Task<UserSettingsDto> UpdateAsync(UserSettingsDto settings, CancellationToken ct = default) =>
+        public Task<UserSettingsDto> UpdateAsync(Guid userId, UserSettingsDto settings, CancellationToken ct = default) =>
             Task.FromResult(settings);
-
-        public Task<(bool Ok, string Message)> ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct = default) =>
-            Task.FromResult((true, "Senha alterada."));
     }
 }

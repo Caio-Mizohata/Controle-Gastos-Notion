@@ -23,6 +23,7 @@ public sealed class TransactionsWriteEndpointsTests : IClassFixture<WebApplicati
             builder.UseEnvironment("Testing");
             builder.ConfigureServices(services =>
             {
+                services.AddTestSession();
                 services.RemoveAll<IDatabaseConnectionFactory>();
                 services.RemoveAll<ITransactionsRepository>();
                 services.RemoveAll<ICategoriesRepository>();
@@ -37,7 +38,7 @@ public sealed class TransactionsWriteEndpointsTests : IClassFixture<WebApplicati
     [Fact]
     public async Task CreateUpdateAndDeleteTransaction_WorksEndToEnd()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
 
         // POST valid
         var createRes = await client.PostAsJsonAsync("/api/transactions", new
@@ -94,7 +95,7 @@ public sealed class TransactionsWriteEndpointsTests : IClassFixture<WebApplicati
         long amountCents,
         string expectedMessage)
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
 
         var res = await client.PostAsJsonAsync("/api/transactions", new
         {
@@ -120,13 +121,22 @@ public sealed class TransactionsWriteEndpointsTests : IClassFixture<WebApplicati
 
     private sealed class FakeCategoriesRepo : ICategoriesRepository
     {
-        public Task<IReadOnlyList<CategoryDto>> ListAsync(CancellationToken ct = default) =>
+        public Task<IReadOnlyList<CategoryDto>> ListAsync(Guid userId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CategoryDto>>([
                 new CategoryDto("cat-alimentacao", "Alimentação", "transaction", "expense"),
             ]);
 
-        public Task<IReadOnlyList<CategorySummaryDto>> ListSummaryAsync(DateOnly start, DateOnly end, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<CategorySummaryDto>> ListSummaryAsync(Guid userId, DateOnly start, DateOnly end, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CategorySummaryDto>>([]);
+
+        public Task<CategoryWriteResult> CreateAsync(Guid userId, CategoryWriteCommand command, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CategoryWriteResult> UpdateAsync(Guid userId, string id, CategoryWriteCommand command, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CategoryDeleteResult> DeleteAsync(Guid userId, string id, string? scope = null, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class InMemoryTransactionsRepo : ITransactionsRepository
@@ -134,10 +144,10 @@ public sealed class TransactionsWriteEndpointsTests : IClassFixture<WebApplicati
         private long _seq = 100;
         private readonly Dictionary<long, TransactionDto> _items = [];
 
-        public Task<IReadOnlyList<TransactionDto>> ListAsync(TransactionQueryFilter filter, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<TransactionDto>> ListAsync(Guid userId, TransactionQueryFilter filter, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<TransactionDto>>(_items.Values.ToList());
 
-        public Task<TransactionDto> CreateAsync(TransactionWriteCommand command, CancellationToken ct = default)
+        public Task<TransactionDto> CreateAsync(Guid userId, TransactionWriteCommand command, CancellationToken ct = default)
         {
             var id = ++_seq;
             var dto = new TransactionDto(
@@ -152,7 +162,7 @@ public sealed class TransactionsWriteEndpointsTests : IClassFixture<WebApplicati
             return Task.FromResult(dto);
         }
 
-        public Task<TransactionDto?> UpdateAsync(long id, TransactionWriteCommand command, CancellationToken ct = default)
+        public Task<TransactionDto?> UpdateAsync(Guid userId, long id, TransactionWriteCommand command, CancellationToken ct = default)
         {
             if (!_items.ContainsKey(id)) return Task.FromResult<TransactionDto?>(null);
             var dto = new TransactionDto(
@@ -167,7 +177,7 @@ public sealed class TransactionsWriteEndpointsTests : IClassFixture<WebApplicati
             return Task.FromResult<TransactionDto?>(dto);
         }
 
-        public Task<bool> DeleteAsync(long id, CancellationToken ct = default) =>
+        public Task<bool> DeleteAsync(Guid userId, long id, CancellationToken ct = default) =>
             Task.FromResult(_items.Remove(id));
     }
 }

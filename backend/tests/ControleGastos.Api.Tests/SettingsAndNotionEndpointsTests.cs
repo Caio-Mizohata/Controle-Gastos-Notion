@@ -15,7 +15,7 @@ namespace ControleGastos.Api.Tests;
 
 public sealed class SettingsAndNotionEndpointsTests : IClassFixture<WebApplicationFactory<Program>>
 {
-    private readonly InMemoryStateStore _stateStore = new();
+    private readonly InMemoryUserSettingsStore _stateStore = new();
     private readonly WebApplicationFactory<Program> _factory;
 
     public SettingsAndNotionEndpointsTests(WebApplicationFactory<Program> factory)
@@ -25,12 +25,13 @@ public sealed class SettingsAndNotionEndpointsTests : IClassFixture<WebApplicati
             builder.UseEnvironment("Testing");
             builder.ConfigureServices(services =>
             {
+                services.AddTestSession();
                 services.RemoveAll<IDatabaseConnectionFactory>();
-                services.RemoveAll<IAppStateStore>();
+                services.RemoveAll<IUserSettingsStore>();
                 services.RemoveAll<INotionApiClient>();
 
                 services.AddSingleton<IDatabaseConnectionFactory, NoDbFactory>();
-                services.AddSingleton<IAppStateStore>(_stateStore);
+                services.AddSingleton<IUserSettingsStore>(_stateStore);
                 services.AddSingleton<INotionApiClient, StubNotionApiClient>();
             });
         });
@@ -39,7 +40,7 @@ public sealed class SettingsAndNotionEndpointsTests : IClassFixture<WebApplicati
     [Fact]
     public async Task PutSettings_UpdatesProfileAndPreferences()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
 
         var updateRes = await client.PutAsJsonAsync("/api/settings", new UserSettingsDto(
             Profile: new UserProfileDto("Usuário Teste", "usuario@exemplo.com"),
@@ -50,50 +51,15 @@ public sealed class SettingsAndNotionEndpointsTests : IClassFixture<WebApplicati
         var updated = await updateRes.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Usuário Teste", updated.GetProperty("profile").GetProperty("name").GetString());
         Assert.Equal(5, updated.GetProperty("preferences").GetProperty("monthStartDay").GetInt32());
-    }
 
-    [Fact]
-    public async Task PutSettingsPassword_EnforcesMinLengthAndVerifiesCurrentPassword()
-    {
-        using var client = _factory.CreateClient();
-
-        // Too short -> 400
-        var shortRes = await client.PutAsJsonAsync("/api/settings/password", new
-        {
-            currentPassword = "",
-            newPassword = "123",
-        });
-        Assert.Equal(HttpStatusCode.BadRequest, shortRes.StatusCode);
-
-        // Set initial password -> 200
-        var firstRes = await client.PutAsJsonAsync("/api/settings/password", new
-        {
-            currentPassword = "",
-            newPassword = "Password123!",
-        });
-        Assert.Equal(HttpStatusCode.OK, firstRes.StatusCode);
-
-        // Wrong current password -> 400
-        var wrongRes = await client.PutAsJsonAsync("/api/settings/password", new
-        {
-            currentPassword = "WrongPassword",
-            newPassword = "NewPassword456!",
-        });
-        Assert.Equal(HttpStatusCode.BadRequest, wrongRes.StatusCode);
-
-        // Correct current password -> 200
-        var okRes = await client.PutAsJsonAsync("/api/settings/password", new
-        {
-            currentPassword = "Password123!",
-            newPassword = "NewPassword456!",
-        });
-        Assert.Equal(HttpStatusCode.OK, okRes.StatusCode);
+        // The e-mail is the login: it only changes through PUT /api/auth/email, with the password.
+        Assert.Equal(TestAuth.Email, updated.GetProperty("profile").GetProperty("email").GetString());
     }
 
     [Fact]
     public async Task ConnectNotion_EncryptsTokenAndNeverReturnsItInSettings()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
         const string rawToken = "ntn_super_secret_token_999";
 
         var connectRes = await client.PostAsJsonAsync("/api/integrations/notion/connect", new
@@ -105,9 +71,9 @@ public sealed class SettingsAndNotionEndpointsTests : IClassFixture<WebApplicati
         Assert.DoesNotContain(rawToken, connectBody);
 
         // Stored token must be encrypted (not equal to rawToken)
-        var persisted = await _stateStore.LoadAsync();
-        Assert.NotNull(persisted.EncryptedNotionToken);
-        Assert.NotEqual(rawToken, persisted.EncryptedNotionToken);
+        var persisted = (await _stateStore.LoadAsync(TestAuth.UserId)).Notion;
+        Assert.NotNull(persisted.EncryptedToken);
+        Assert.NotEqual(rawToken, persisted.EncryptedToken);
 
         // GET /api/settings reports connected=true and never leaks the token or password hash
         var settingsRes = await client.GetAsync("/api/settings");
@@ -124,8 +90,8 @@ public sealed class SettingsAndNotionEndpointsTests : IClassFixture<WebApplicati
         var disconnectRes = await client.DeleteAsync("/api/integrations/notion");
         Assert.Equal(HttpStatusCode.OK, disconnectRes.StatusCode);
 
-        var afterState = await _stateStore.LoadAsync();
-        Assert.Null(afterState.EncryptedNotionToken);
+        var afterState = (await _stateStore.LoadAsync(TestAuth.UserId)).Notion;
+        Assert.Null(afterState.EncryptedToken);
 
         var settingsAfter = await (await client.GetAsync("/api/settings")).Content.ReadFromJsonAsync<JsonElement>();
         Assert.False(settingsAfter.GetProperty("notion").GetProperty("connected").GetBoolean());
@@ -167,12 +133,12 @@ public sealed class SettingsAndNotionEndpointsTests : IClassFixture<WebApplicati
     [Fact]
     public async Task PullTransactions_WithoutDatabaseId_FailsBeforeTouchingNotionOrDatabase()
     {
-        var service = new NotionSyncService(null!, new ConfiguredDbFactory(), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        var service = new NotionSyncService(null!, new ConfiguredDbFactory(), new InMemoryUserSettingsStore());
 
-        var result = await service.PullTransactionsAsync("ntn_teste");
+        var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_teste");
 
         Assert.False(result.Ok);
-        Assert.Contains("NOTION_DATABASE_ID", result.Message);
+        Assert.Contains("Selecione uma base", result.Message);
     }
 
     private sealed class ConfiguredDbFactory : IDatabaseConnectionFactory
@@ -187,17 +153,6 @@ public sealed class SettingsAndNotionEndpointsTests : IClassFixture<WebApplicati
         public bool IsConfigured => false;
         public Task<NpgsqlConnection> OpenConnectionAsync(CancellationToken ct = default) => throw new NotSupportedException();
         public Task<DatabaseHealthStatus> CheckHealthAsync(CancellationToken ct = default) => Task.FromResult(new DatabaseHealthStatus("not_configured"));
-    }
-
-    private sealed class InMemoryStateStore : IAppStateStore
-    {
-        private PersistedAppState _state = new();
-        public Task<PersistedAppState> LoadAsync(CancellationToken ct = default) => Task.FromResult(_state);
-        public Task SaveAsync(PersistedAppState state, CancellationToken ct = default)
-        {
-            _state = state;
-            return Task.CompletedTask;
-        }
     }
 
     private sealed class StubNotionApiClient : INotionApiClient

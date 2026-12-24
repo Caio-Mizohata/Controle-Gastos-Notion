@@ -1,5 +1,6 @@
 import { httpResource } from '@angular/common/http';
-import { computed, inject, Service, signal } from '@angular/core';
+import { computed, inject, linkedSignal, Service } from '@angular/core';
+import { Session } from '../auth/session';
 import { getLastNPeriods } from '../format';
 import { API_BASE_URL } from '../http';
 import { Transaction } from '../models';
@@ -50,10 +51,14 @@ const EMPTY_SUMMARY: DashboardSummary = {
 @Service()
 export class DashboardStore {
   private readonly _baseUrl = inject(API_BASE_URL);
+  private readonly _session = inject(Session);
   private readonly _settingsStore = inject(SettingsStore);
 
-  /** 0 is the current period; -1 the one before, and so on. */
-  private readonly _monthOffset = signal(0);
+  /** 0 is the current period; -1 the one before, and so on. Goes back to 0 for another user. */
+  private readonly _monthOffset = linkedSignal({
+    source: this._session.userId,
+    computation: () => 0,
+  });
 
   readonly period = computed(
     () =>
@@ -66,6 +71,9 @@ export class DashboardStore {
   readonly isCurrentPeriod = computed(() => this._monthOffset() === 0);
 
   private readonly _resource = httpResource<DashboardSummary>(() => {
+    if (!this._session.authenticated()) {
+      return undefined;
+    }
     const referenceDate = this.isCurrentPeriod()
       ? this._settingsStore.referenceDate()
       : this.period().start;

@@ -5,9 +5,9 @@ using System.Text.Json;
 using ControleGastos.Api.Common.Data;
 using ControleGastos.Api.Common.Security;
 using ControleGastos.Api.Features.Notion;
+using ControleGastos.Api.Features.Settings;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
@@ -16,7 +16,7 @@ namespace ControleGastos.Api.Tests;
 
 public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFactory<Program>>
 {
-    private readonly InMemoryStateStore _stateStore = new();
+    private readonly InMemoryUserSettingsStore _stateStore = new();
     private readonly WebApplicationFactory<Program> _factory;
 
     public NotionColumnMappingTests(WebApplicationFactory<Program> factory)
@@ -26,12 +26,13 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
             builder.UseEnvironment("Testing");
             builder.ConfigureServices(services =>
             {
+                services.AddTestSession();
                 services.RemoveAll<IDatabaseConnectionFactory>();
-                services.RemoveAll<IAppStateStore>();
+                services.RemoveAll<IUserSettingsStore>();
                 services.RemoveAll<INotionApiClient>();
 
                 services.AddSingleton<IDatabaseConnectionFactory, NoDbFactory>();
-                services.AddSingleton<IAppStateStore>(_stateStore);
+                services.AddSingleton<IUserSettingsStore>(_stateStore);
                 services.AddSingleton<INotionApiClient, StubNotionClient>();
             });
         });
@@ -106,10 +107,10 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
     [Fact]
     public async Task PullTransactions_WhenMappedColumnWasRemoved_ReturnsWarningInsteadOfDefaults()
     {
-        var stateStore = new InMemoryStateStore(new PersistedAppState
+        var stateStore = new InMemoryUserSettingsStore(new NotionState
         {
-            NotionDatabaseId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-            NotionColumnMapping = new NotionColumnMapping(
+            DatabaseId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            ColumnMapping = new NotionColumnMapping(
                 DescriptionPropertyId: "col_title",
                 DatePropertyId: "col_date",
                 AmountPropertyId: "col_removed_amount"),
@@ -137,22 +138,21 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            new ConfigurationBuilder().Build(),
             stateStore);
 
-        var result = await service.PullTransactionsAsync("ntn_token");
+        var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
 
         Assert.False(result.Ok);
         Assert.Contains("colunas mapeadas não existem mais", result.Message);
     }
 
     [Fact]
-    public async Task PullTransactions_PrefersSavedDatabaseIdOverEnvVar()
+    public async Task PullTransactions_QueriesTheDatabaseSavedByTheUser()
     {
         var requestedUrl = string.Empty;
-        var stateStore = new InMemoryStateStore(new PersistedAppState
+        var stateStore = new InMemoryUserSettingsStore(new NotionState
         {
-            NotionDatabaseId = "11111111-1111-1111-1111-111111111111",
+            DatabaseId = "11111111-1111-1111-1111-111111111111",
         });
 
         var handler = new StubHttpMessageHandler((req, _) =>
@@ -161,20 +161,12 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
         });
 
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["NOTION_DATABASE_ID"] = "99999999-9999-9999-9999-999999999999",
-            })
-            .Build();
-
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            config,
             stateStore);
 
-        await service.PullTransactionsAsync("ntn_token");
+        await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
 
         Assert.Contains("11111111-1111-1111-1111-111111111111", requestedUrl);
     }
@@ -182,7 +174,7 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
     [Fact]
     public async Task SelectDatabaseAndSaveMapping_EndpointsPersistAndClearMappingOnDatabaseSwitch()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
 
         // Connect first
         var connectRes = await client.PostAsJsonAsync("/api/integrations/notion/connect", new { token = "ntn_valid_123" });
@@ -224,7 +216,7 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
             incomeTypeValues = new[] { "Crédito" },
         });
         Assert.Equal(HttpStatusCode.OK, validMap.StatusCode);
-        Assert.NotNull((await _stateStore.LoadAsync()).NotionColumnMapping);
+        Assert.NotNull((await _stateStore.LoadAsync(TestAuth.UserId)).Notion.ColumnMapping);
 
         // Switch to DB 2 -> clears saved mapping
         var select2 = await client.PutAsJsonAsync("/api/integrations/notion/database", new
@@ -233,7 +225,7 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
             databaseName = "Base B",
         });
         Assert.Equal(HttpStatusCode.OK, select2.StatusCode);
-        Assert.Null((await _stateStore.LoadAsync()).NotionColumnMapping);
+        Assert.Null((await _stateStore.LoadAsync(TestAuth.UserId)).Notion.ColumnMapping);
     }
 
     private sealed class NoDbFactory : IDatabaseConnectionFactory
@@ -248,17 +240,6 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
         public bool IsConfigured => true;
         public Task<NpgsqlConnection> OpenConnectionAsync(CancellationToken ct = default) => throw new InvalidOperationException("Should not open DB");
         public Task<DatabaseHealthStatus> CheckHealthAsync(CancellationToken ct = default) => throw new NotSupportedException();
-    }
-
-    private sealed class InMemoryStateStore(PersistedAppState? initial = null) : IAppStateStore
-    {
-        private PersistedAppState _state = initial ?? new();
-        public Task<PersistedAppState> LoadAsync(CancellationToken ct = default) => Task.FromResult(_state);
-        public Task SaveAsync(PersistedAppState state, CancellationToken ct = default)
-        {
-            _state = state;
-            return Task.CompletedTask;
-        }
     }
 
     private sealed class StubNotionClient : INotionApiClient

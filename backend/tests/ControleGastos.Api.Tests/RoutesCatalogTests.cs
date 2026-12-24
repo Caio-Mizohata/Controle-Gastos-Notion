@@ -1,4 +1,6 @@
+using System.Net;
 using ControleGastos.Api.Common.Data;
+using ControleGastos.Api.Common.Security;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
@@ -43,9 +45,11 @@ public sealed class RoutesCatalogTests : IClassFixture<WebApplicationFactory<Pro
 
         string[] expectedRoutes =
         [
+            "DELETE /api/categories/{id}",
             "DELETE /api/integrations/notion",
             "DELETE /api/loans/{id}",
             "DELETE /api/transactions/{id}",
+            "GET /api/auth/me",
             "GET /api/categories",
             "GET /api/categories/summary",
             "GET /api/dashboard/summary",
@@ -54,12 +58,19 @@ public sealed class RoutesCatalogTests : IClassFixture<WebApplicationFactory<Pro
             "GET /api/loans",
             "GET /api/settings",
             "GET /api/transactions",
+            "POST /api/auth/login",
+            "POST /api/auth/logout",
+            "POST /api/auth/logout-all",
+            "POST /api/auth/register",
+            "POST /api/categories",
             "POST /api/integrations/notion/connect",
             "POST /api/integrations/notion/databases",
             "POST /api/integrations/notion/test",
             "POST /api/loans",
             "POST /api/sync/notion/pull",
             "POST /api/transactions",
+            "PUT /api/auth/email",
+            "PUT /api/categories/{id}",
             "PUT /api/integrations/notion/database",
             "PUT /api/integrations/notion/mapping",
             "PUT /api/loans/{id}",
@@ -69,6 +80,31 @@ public sealed class RoutesCatalogTests : IClassFixture<WebApplicationFactory<Pro
         ];
 
         Assert.Equal(expectedRoutes, actualRoutes);
+    }
+
+    [Fact]
+    public async Task EveryRouteExceptThePublicOnes_Returns401WithoutSession()
+    {
+        string[] publicRoutes = ["GET /api/health", "POST /api/auth/login", "POST /api/auth/register"];
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add(ClientRequestMiddleware.HeaderName, "test");
+
+        var routes = _factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .SelectMany(ep => (ep.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? [])
+                .Select(method => (Method: method, Pattern: ep.RoutePattern.RawText ?? string.Empty)))
+            .Where(route => !publicRoutes.Contains($"{route.Method} {route.Pattern}"))
+            .ToList();
+        Assert.NotEmpty(routes);
+
+        foreach (var (method, pattern) in routes)
+        {
+            using var request = new HttpRequestMessage(new HttpMethod(method), pattern.Replace("{id}", "1"));
+            var response = await client.SendAsync(request);
+            Assert.True(
+                response.StatusCode == HttpStatusCode.Unauthorized,
+                $"{method} {pattern} respondeu {(int)response.StatusCode} sem sessão.");
+        }
     }
 
     private sealed class FakeDbFactory : IDatabaseConnectionFactory

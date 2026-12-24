@@ -18,7 +18,7 @@ Repositório: `https://github.com/Caio-Mizohata/Controle-Gastos-Notion` (branch 
 |---|---|
 | Frontend dev (proxy `/api` → `localhost:5130`) | `cd frontend && npm start` |
 | Frontend desktop dev / build / dist (Electron) | `cd frontend && npm run desktop:dev` / `desktop:build` / `desktop:dist` |
-| Frontend testes / build | `cd frontend && npm test` / `npm run build` |
+| Frontend testes / build | `cd frontend && npm test` / `npm run build` · sessão do Electron: `npm run test:electron` |
 | Backend run | `cd backend/src/ControleGastos.Api && dotnet run` (porta 5130) |
 | Backend testes | `cd backend && dotnet test` |
 | Config backend | copiar `backend/.env.example` → `backend/.env` (`DB_HOST/PORT/NAME/USER/PASSWORD` ou `ConnectionStrings__NotionFinanceiro`). Nunca commitar `.env` |
@@ -27,16 +27,17 @@ Repositório: `https://github.com/Caio-Mizohata/Controle-Gastos-Notion` (branch 
 
 ## Backend — `backend/src/ControleGastos.Api/`
 
-Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Repository.cs` (interface + SQL Dapper) e `<X>Endpoints.cs` (rotas); `Transactions` tem também `TransactionRequestValidator.cs` e `Notion` separa `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` e `NotionSyncService.cs`. `Program.cs` (~100 linhas): logging JSON, DI (singletons: conexão, SecretProtector, AppStateStore, PasswordHasher; scoped: repositórios, `INotionApiClient`, `INotionSyncService`), HttpClient `"Notion"`, CORS, `RequestLoggingMiddleware`, grupo `/api`, `/api/health`.
+Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Repository.cs` (interface + SQL Dapper) e `<X>Endpoints.cs` (rotas); `Transactions` tem também `TransactionRequestValidator.cs` e `Notion` separa `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` e `NotionSyncService.cs`. `Program.cs` (~100 linhas): logging JSON, DI (singletons: conexão, SecretProtector, `IPasswordHashingService`; scoped: repositórios, `SessionManager`, `IUserSettingsStore`, `INotionApiClient`, `INotionSyncService`), HttpClient `"Notion"`, CORS, `RequestLoggingMiddleware`, grupo `/api`, `/api/health`.
 
 | Endpoint | Arquivo | Notas |
 |---|---|---|
-| `GET /api/health` | `Program.cs` | estado do banco |
+| `GET /api/health` | `Program.cs` | público; estado do banco e `registrationOpen` |
+| `POST /api/auth/register`, `/login`, `/logout`, `/logout-all`, `GET /api/auth/me`, `PUT /api/auth/email` | `Features/Auth/AuthEndpoints.cs` | cookie de sessão (`SessionManager.cs`), SQL em `AuthRepository.cs`, limites em `AuthRateLimiting.cs`; só register/login são públicas |
 | `GET/POST /api/transactions`, `PUT/DELETE /api/transactions/{id}` | `Features/Transactions/TransactionsEndpoints.cs` | GET filtros: `search,start,end,type,category,bank,limit,offset`; contratos em `TransactionContracts.cs`, SQL em `TransactionsRepository.cs`, validação em `TransactionRequestValidator.cs` |
-| `GET /api/categories`, `GET /api/categories/summary?start&end` | `Features/Categories/CategoriesEndpoints.cs` | só leitura; `summary` ainda não é usado pelo frontend |
+| `GET/POST /api/categories`, `PUT/DELETE /api/categories/{id}`, `GET /api/categories/summary?start&end` | `Features/Categories/CategoriesEndpoints.cs` | CRUD em `money_os.categorias` + união com categorias derivadas de transações/empréstimos (`summary` ainda não é usado pelo frontend) |
 | `GET /api/dashboard/summary?referenceDate&monthStartDay` | `Features/Dashboard/DashboardEndpoints.cs` | série mensal + breakdown por categoria (`DashboardRepository.cs`) |
 | `GET/POST /api/loans`, `PUT/DELETE /api/loans/{id}` | `Features/Loans/LoansEndpoints.cs` | CRUD Dapper em `money_os.emprestimos` (`LoansRepository.cs`, `LoanContracts.cs`) |
-| `GET/PUT /api/settings`, `PUT /api/settings/password` | `Features/Settings/SettingsEndpoints.cs` | perfil/preferências/status Notion; senha com `IPasswordHasher` |
+| `GET/PUT /api/settings`, `PUT /api/settings/password` | `Features/Settings/SettingsEndpoints.cs` | perfil/preferências/status Notion, em `money_os.usuarios` via `UserSettingsStore.cs`; o e-mail do body é ignorado; a senha é tratada em `AuthEndpoints.ChangePasswordAsync` |
 | `POST /api/integrations/notion/test`, `POST /api/integrations/notion/connect`, `DELETE /api/integrations/notion`, `POST /api/integrations/notion/databases`, `PUT /api/integrations/notion/database`, `GET /api/integrations/notion/databases/{id}/properties`, `PUT /api/integrations/notion/mapping`, `POST /api/sync/notion/pull` | `Features/Notion/NotionEndpoints.cs` | `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` (mapeamento por ID), `NotionSyncService.cs`; token protegido por `SecretProtector` |
 
 Infra compartilhada (`Common/`):
@@ -45,13 +46,11 @@ Infra compartilhada (`Common/`):
 - `Data/PeriodCalculator.cs` — `PeriodRange`, período por `monthStartDay`.
 - `Data/DomainMappers.cs` — mapeamento de tipos de domínio (centavos, tipo, categoria, banco).
 - `Logging/RequestLoggingMiddleware.cs` — 1 linha JSON por requisição (`Method`, `Route`, `StatusCode`, `ElapsedMs`, `TraceId`).
-- `Security/AppStateStore.cs` (estado persistido em arquivo) · `Security/SecretProtector.cs` (DataProtection p/ token Notion).
+- `Security/SecretProtector.cs` (DataProtection p/ token Notion, por usuário) · `Security/DataProtectionSetup.cs` (pasta das chaves) · `Security/Argon2idPasswordHasher.cs` · `Security/PasswordPolicy.cs` · `Security/ClientRequestMiddleware.cs` (CSRF: `X-CG-Client` + `Origin`).
 
-Testes: `backend/tests/ControleGastos.Api.Tests/` — `HealthEndpointsTests`, `ReadEndpointsTests`, `TransactionsWriteEndpointsTests`, `SettingsAndNotionEndpointsTests`, `PeriodCalculatorTests`, `RoutesCatalogTests`, `NotionPullTests`, `RequestLoggingTests`, `NotionColumnMappingTests`.
-Schema inicial: `backend/database/schema.sql`.
+Testes: `backend/tests/ControleGastos.Api.Tests/` — `HealthEndpointsTests`, `ReadEndpointsTests`, `TransactionsWriteEndpointsTests`, `CategoriesWriteEndpointsTests`, `SettingsAndNotionEndpointsTests`, `PeriodCalculatorTests`, `RoutesCatalogTests`, `NotionPullTests`, `RequestLoggingTests`, `NotionColumnMappingTests`, `AuthEndpointsTests`, `Argon2idPasswordHasherTests`; sessão de teste em `TestAuth.cs`; SQL real em `UserIsolationTests` e `MigrationTests` (`PostgresFixture.cs`, banco `*_teste`).
+Schema inicial: `backend/database/schema.sql`; migrações manuais em `backend/database/migrations/`.
 Config: `appsettings*.json`, `Properties/launchSettings.json`, `ControleGastos.Api.http` (requests de exemplo).
-
-**Gaps backend↔frontend**: ainda faltam no backend `POST/PUT/DELETE` de categories (só `GET`). O frontend já chama essas rotas, então criar/editar/excluir categoria falha contra a API real; além disso o backend só devolve categorias `scope: 'transaction'`, e as telas de empréstimo esperam `'loan'`. Os testes do frontend mockam o HTTP e não pegam isso. Confira `grep -rn "Map\(Get\|Post\|Put\|Delete\)" backend/src` antes de assumir.
 
 ## Frontend — `frontend/src/app/`
 
@@ -59,6 +58,7 @@ Bootstrap: `main.ts` → `app.ts`/`app.html` → `app.config.ts` (providers, Htt
 
 | Rota | Componente (`features/<pasta>/<nome>.{ts,html,spec.ts}`) |
 |---|---|
+| `/login`, `/registro` | `auth/login`, `auth/register` (moldura `auth/auth-page.ts`); públicas, fora do `Shell` |
 | `/` | `dashboard/dashboard` (Visão geral) |
 | `/movimentacoes` | `transactions/transactions` |
 | `/receitas` | `income/income` |
@@ -67,20 +67,23 @@ Bootstrap: `main.ts` → `app.ts`/`app.html` → `app.config.ts` (providers, Htt
 | `/categorias` | `categories/categories` + `categories/components/category-dialog` |
 | `/configuracoes` | `settings/settings` |
 
-**Layout** (`layout/`): `shell`, `header`, `sidebar`, `navigation.ts` (itens do menu).
+As demais rotas são filhas do `Shell`, com `authGuard`.
+
+**Layout** (`layout/`): `shell`, `header`, `sidebar` (usuário e **Sair**), `navigation.ts` (itens do menu).
 **Shared** (`shared/`, barrel `index.ts`): `app-page-header`, `app-summary-card`, `app-transactions-table`, `app-transaction-dialog`, `app-notice-dialog`, `app-confirm-dialog` (toda exclusão passa por ele, via `pendingRemoval` na tela), `app-load-error` (falha de leitura + tentar de novo), `app-bar-chart`, `app-donut-chart` (máx. 5 fatias; o resto vira "Outras"), `app-line-chart`, `app-ranking-chart`, `app-calendar-heatmap`, `app-chart-tooltip` (mini card ao passar o mouse em barras, rosca e calendário; a linha tem o seu no próprio HTML), `app-period-picker` (mês anterior/próximo). Eixos, rótulos e largura dos gráficos SVG: `chart-utils.ts`.
 
 **Core** (`core/`):
-- `models/` — `transaction`, `category`, `loan`, `settings`, `bank` (+ `index.ts`). Tipos `Create*Input` ficam aqui.
-- `http/` — `api-client.ts` (escritas; 1 método por endpoint; as leituras reativas usam `httpResource` dentro dos stores), `api-config.ts` (base URL), `api-error.interceptor.ts`.
-- `data/` — stores com signals, um por domínio: `transactions-store` (inclui totais mensais/gasto por categoria), `categories-store`, `loans-store` (totais por pessoa, `togglePaid`), `dashboard-store` (mês exibido na Visão geral, sem alterar a data de referência global), `insights-store` (ritmo, ranking, calendário e maiores gastos da Visão geral, no mês do `dashboard-store`; cálculos puros em `insights.ts`), `settings-store` (período de referência, `monthStartDay`), `notion-integration`. Todos têm `reload()`; add/update/remove são async.
+- `auth/` — `session.ts` (usuário atual; `end()` cancela requisições em andamento), `auth.guard.ts` (`authGuard`, `guestGuard`).
+- `models/` — `auth`, `transaction`, `category`, `loan`, `settings`, `bank` (+ `index.ts`). Tipos `Create*Input` ficam aqui.
+- `http/` — `api-client.ts` (escritas; 1 método por endpoint; as leituras reativas usam `httpResource` dentro dos stores), `api-config.ts` (base URL), `api-error.interceptor.ts` (`SKIP_ERROR_TOAST` quando a tela mostra o erro), `auth.interceptor.ts` (`X-CG-Client` e `401` → `/login`).
+- `data/` — stores com signals, um por domínio: `auth-store` (login, registro, logout, `bootstrap`), `transactions-store` (inclui totais mensais/gasto por categoria), `categories-store`, `loans-store` (totais por pessoa, `togglePaid`), `dashboard-store` (mês exibido na Visão geral, sem alterar a data de referência global), `insights-store` (ritmo, ranking, calendário e maiores gastos da Visão geral, no mês do `dashboard-store`; cálculos puros em `insights.ts`), `settings-store` (período de referência, `monthStartDay`), `notion-integration`. Os `httpResource` só disparam com `Session.authenticated()`. Os de dados têm `reload()`; add/update/remove são async.
 - `format/` — `money.ts` (`formatCurrency`, máscara↔centavos, `CurrencyCentsPipe`), `date.ts` (`getPeriodRange`, `getLastNPeriods`, `listPeriodDays`, `IsoDatePipe`).
 
 Testes: `*.spec.ts` ao lado do arquivo; helper em `testing/http-test-helpers.ts`.
 Estilo/tema: `src/styles.css` (tokens de cor Tailwind), `src/index.html`.
 Ícone: `public/favicon.ico` (web), `electron/icon.ico` (Windows) e `electron/icon.icns` (macOS — `package.json` → `build.mac.icon` e `electron/main.cjs`); manter iguais.
 
-**Desktop** (`frontend/electron/`): `main.cjs` (janela, protocolo `app://` com proxy de `/api`, `electron-updater`), `preload.cjs` (expõe `window.desktop`), `dev.cjs` (sobe Angular + Electron). A tela de atualização fica em `features/settings/settings.*` (`isDesktop`).
+**Desktop** (`frontend/electron/`): `main.cjs` (janela, protocolo `app://` com CSP e proxy de `/api`, `electron-updater`), `session-cookie.cjs` (cookie de sessão só no processo principal, cifrado em disco), `api-origin.cjs` (exige HTTPS fora do loopback), `preload.cjs` (expõe `window.desktop`), `dev.cjs` (sobe Angular + Electron). A tela de atualização fica em `features/settings/settings.*` (`isDesktop`).
 **Release**: tag `v*` dispara `.github/workflows/release-desktop.yml` (só Windows), que publica no GitHub Releases do repositório em `frontend/package.json` → `build.publish`. Passo a passo no `README.md`.
 
 **UI spartan/ui**: `frontend/libs/ui/<comp>/src/index.ts`, importado via alias `@spartan-ng/helm/<comp>` (em `frontend/tsconfig.json`). Instalados: badge, button, card, chart, dialog, empty, field, input, label, native-select, select, separator, sheet, sidebar, skeleton, sonner, spinner, switch, table, toggle, toggle-group, tooltip, utils. Para adicionar: `ng g @spartan-ng/cli:ui <nome>` (config `frontend/components.json`).
@@ -105,4 +108,5 @@ Estilo/tema: `src/styles.css` (tokens de cor Tailwind), `src/index.html`.
 | Mapeamento banco ↔ API (tipo, centavos, categoria) | `backend/CLAUDE.md` → `DomainMappers` |
 | Gráfico | `shared/*-chart.*`, `shared/calendar-heatmap.*`, `shared/chart-utils.ts`; cálculos em `core/data/insights.ts` |
 | Release / atualização do desktop | `.github/workflows/release-desktop.yml`, `frontend/package.json` (`build`), `frontend/electron/main.cjs` (`registerUpdateHandlers`) |
+| Login / sessão | `core/data/auth-store.ts`, `core/auth/`, `core/http/auth.interceptor.ts` ↔ `Features/Auth/`; desktop: `electron/session-cookie.cjs` |
 | Config Notion | `settings/settings.*`, `core/data/notion-integration.ts`, `Features/Notion/NotionEndpoints.cs`, `Security/SecretProtector.cs` |

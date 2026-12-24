@@ -15,9 +15,13 @@ public sealed record DatabaseHealthStatus(string State, string? Detail = null);
 public sealed class NpgsqlConnectionFactory : IDatabaseConnectionFactory, IAsyncDisposable
 {
     private readonly NpgsqlDataSource? _dataSource;
+    private readonly ILogger<NpgsqlConnectionFactory> _logger;
 
-    public NpgsqlConnectionFactory(IConfiguration configuration)
+    public NpgsqlConnectionFactory(
+        IConfiguration configuration,
+        ILogger<NpgsqlConnectionFactory> logger)
     {
+        _logger = logger;
         var connectionString = ResolveConnectionString(configuration);
         if (!string.IsNullOrWhiteSpace(connectionString))
         {
@@ -93,7 +97,8 @@ public sealed class NpgsqlConnectionFactory : IDatabaseConnectionFactory, IAsync
         }
         catch (Exception ex)
         {
-            return new DatabaseHealthStatus("unreachable", ex.Message);
+            _logger.LogError(ex, "Falha ao conectar ao PostgreSQL");
+            return new DatabaseHealthStatus("unreachable");
         }
     }
 

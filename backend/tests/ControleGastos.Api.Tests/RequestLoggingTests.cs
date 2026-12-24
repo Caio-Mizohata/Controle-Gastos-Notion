@@ -28,7 +28,7 @@ public sealed class RequestLoggingTests : IClassFixture<WebApplicationFactory<Pr
     {
         var sink = new InMemoryLoggerProvider();
         using var factory = CreateFactory(sink, new OkTransactionsRepo());
-        using var client = factory.CreateClient();
+        using var client = factory.CreateAuthenticatedClient();
 
         // 200 with route template {id} (not actual value 42)
         var deleteRes = await client.DeleteAsync("/api/transactions/42");
@@ -60,7 +60,7 @@ public sealed class RequestLoggingTests : IClassFixture<WebApplicationFactory<Pr
     {
         var sink = new InMemoryLoggerProvider();
         using var factory = CreateFactory(sink, new ThrowingTransactionsRepo());
-        using var client = factory.CreateClient();
+        using var client = factory.CreateAuthenticatedClient();
 
         // 400
         var badRes = await client.DeleteAsync("/api/transactions/not-a-number");
@@ -99,6 +99,7 @@ public sealed class RequestLoggingTests : IClassFixture<WebApplicationFactory<Pr
             });
             builder.ConfigureServices(services =>
             {
+                services.AddTestSession();
                 services.RemoveAll<IDatabaseConnectionFactory>();
                 services.RemoveAll<ITransactionsRepository>();
                 services.RemoveAll<INotionApiClient>();
@@ -170,25 +171,25 @@ public sealed class RequestLoggingTests : IClassFixture<WebApplicationFactory<Pr
 
     private sealed class OkTransactionsRepo : ITransactionsRepository
     {
-        public Task<IReadOnlyList<TransactionDto>> ListAsync(TransactionQueryFilter filter, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<TransactionDto>> ListAsync(Guid userId, TransactionQueryFilter filter, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<TransactionDto>>([]);
-        public Task<TransactionDto> CreateAsync(TransactionWriteCommand command, CancellationToken ct = default) =>
+        public Task<TransactionDto> CreateAsync(Guid userId, TransactionWriteCommand command, CancellationToken ct = default) =>
             throw new NotSupportedException();
-        public Task<TransactionDto?> UpdateAsync(long id, TransactionWriteCommand command, CancellationToken ct = default) =>
+        public Task<TransactionDto?> UpdateAsync(Guid userId, long id, TransactionWriteCommand command, CancellationToken ct = default) =>
             throw new NotSupportedException();
-        public Task<bool> DeleteAsync(long id, CancellationToken ct = default) =>
+        public Task<bool> DeleteAsync(Guid userId, long id, CancellationToken ct = default) =>
             Task.FromResult(true);
     }
 
     private sealed class ThrowingTransactionsRepo : ITransactionsRepository
     {
-        public Task<IReadOnlyList<TransactionDto>> ListAsync(TransactionQueryFilter filter, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<TransactionDto>> ListAsync(Guid userId, TransactionQueryFilter filter, CancellationToken ct = default) =>
             throw new InvalidOperationException("Simulated failure");
-        public Task<TransactionDto> CreateAsync(TransactionWriteCommand command, CancellationToken ct = default) =>
+        public Task<TransactionDto> CreateAsync(Guid userId, TransactionWriteCommand command, CancellationToken ct = default) =>
             throw new NotSupportedException();
-        public Task<TransactionDto?> UpdateAsync(long id, TransactionWriteCommand command, CancellationToken ct = default) =>
+        public Task<TransactionDto?> UpdateAsync(Guid userId, long id, TransactionWriteCommand command, CancellationToken ct = default) =>
             throw new NotSupportedException();
-        public Task<bool> DeleteAsync(long id, CancellationToken ct = default) =>
+        public Task<bool> DeleteAsync(Guid userId, long id, CancellationToken ct = default) =>
             throw new NotSupportedException();
     }
 }

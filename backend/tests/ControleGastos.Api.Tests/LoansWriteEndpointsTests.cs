@@ -24,6 +24,7 @@ public sealed class LoansWriteEndpointsTests : IClassFixture<WebApplicationFacto
             builder.UseEnvironment("Testing");
             builder.ConfigureServices(services =>
             {
+                services.AddTestSession();
                 services.RemoveAll<IDatabaseConnectionFactory>();
                 services.RemoveAll<ILoansRepository>();
                 services.RemoveAll<ICategoriesRepository>();
@@ -38,7 +39,7 @@ public sealed class LoansWriteEndpointsTests : IClassFixture<WebApplicationFacto
     [Fact]
     public async Task CreateUpdateAndDeleteLoan_FollowContractAndValidation()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
 
         var badRes = await client.PostAsJsonAsync("/api/loans", new
         {
@@ -141,13 +142,22 @@ public sealed class LoansWriteEndpointsTests : IClassFixture<WebApplicationFacto
 
     private sealed class StubCategoriesRepository : ICategoriesRepository
     {
-        public Task<IReadOnlyList<CategoryDto>> ListAsync(CancellationToken ct = default) =>
+        public Task<IReadOnlyList<CategoryDto>> ListAsync(Guid userId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CategoryDto>>([
                 new CategoryDto("cat-lazer", "Lazer", "transaction", "both"),
             ]);
 
-        public Task<IReadOnlyList<CategorySummaryDto>> ListSummaryAsync(DateOnly start, DateOnly end, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<CategorySummaryDto>> ListSummaryAsync(Guid userId, DateOnly start, DateOnly end, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CategorySummaryDto>>([]);
+
+        public Task<CategoryWriteResult> CreateAsync(Guid userId, CategoryWriteCommand command, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CategoryWriteResult> UpdateAsync(Guid userId, string id, CategoryWriteCommand command, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CategoryDeleteResult> DeleteAsync(Guid userId, string id, string? scope = null, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class InMemoryLoansRepository : ILoansRepository
@@ -155,10 +165,10 @@ public sealed class LoansWriteEndpointsTests : IClassFixture<WebApplicationFacto
         private readonly Dictionary<long, LoanDto> _items = new();
         private long _nextId = 1;
 
-        public Task<IReadOnlyList<LoanDto>> ListAsync(CancellationToken ct = default) =>
+        public Task<IReadOnlyList<LoanDto>> ListAsync(Guid userId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<LoanDto>>(_items.Values.ToList());
 
-        public Task<LoanDto> CreateAsync(LoanWriteCommand command, CancellationToken ct = default)
+        public Task<LoanDto> CreateAsync(Guid userId, LoanWriteCommand command, CancellationToken ct = default)
         {
             var id = _nextId++;
             var dto = ToDto(id, command);
@@ -166,7 +176,7 @@ public sealed class LoansWriteEndpointsTests : IClassFixture<WebApplicationFacto
             return Task.FromResult(dto);
         }
 
-        public Task<LoanDto?> UpdateAsync(long id, LoanWriteCommand command, CancellationToken ct = default)
+        public Task<LoanDto?> UpdateAsync(Guid userId, long id, LoanWriteCommand command, CancellationToken ct = default)
         {
             if (!_items.ContainsKey(id))
             {
@@ -178,7 +188,7 @@ public sealed class LoansWriteEndpointsTests : IClassFixture<WebApplicationFacto
             return Task.FromResult<LoanDto?>(dto);
         }
 
-        public Task<bool> DeleteAsync(long id, CancellationToken ct = default) =>
+        public Task<bool> DeleteAsync(Guid userId, long id, CancellationToken ct = default) =>
             Task.FromResult(_items.Remove(id));
 
         private static LoanDto ToDto(long id, LoanWriteCommand c) => new(

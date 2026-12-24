@@ -1,3 +1,4 @@
+export * from './auth.model';
 export * from './bank.model';
 export * from './category.model';
 export * from './loan.model';
