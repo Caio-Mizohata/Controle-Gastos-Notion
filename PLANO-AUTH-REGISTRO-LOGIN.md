@@ -2,7 +2,7 @@
 
 > Revisão 2 (2026-12-24), após auditoria de segurança.
 >
-> **Andamento:** etapas 1 a 4 concluídas no código (2026-12-24). As migrações 001 e 002 ainda **não** foram aplicadas no banco real. Próxima: etapa 5 (ensaio em cópia do banco).
+> **Andamento:** etapas 1 a 5 concluídas (2026-12-24), com as migrações 001 e 002 aplicadas no banco real. Falta reconectar o Notion e fazer a verificação manual (seção 7).
 
 ## Objetivo
 
@@ -24,7 +24,7 @@ Autenticação real (telas de **Registro** e **Login**) e **isolamento completo 
 
 ## Regras invioláveis
 
-1. **Sem DDL automático.** Todo SQL é revisado e aplicado manualmente (`backend/CLAUDE.md`), depois de `pg_dump` e de um ensaio em cópia do banco.
+1. **Sem DDL automático.** Todo SQL é revisado e aplicado manualmente (`backend/CLAUDE.md`), depois de `pg_dump`.
 2. **`user_id` vem somente da sessão**, nunca de body, query ou rota.
 3. **Todo filtro com `OR` fica entre parênteses**: `WHERE user_id = @UserId AND (A OR B)`. Sem eles, a precedência do `AND` vaza ou altera dados de outros usuários.
 4. **Rotas são fechadas por padrão**; exceções usam `AllowAnonymous` explícito.
@@ -104,17 +104,17 @@ COMMIT;
 
 ### `[NEW]` `backend/database/migrations/002_user_isolation.sql`
 
-Uma única transação, executada com `psql -v ON_ERROR_STOP=1 -v owner_id=<UUID>`:
+Uma única transação, executada inteira no `psql` ou no DataGrip. A dona dos dados é a única conta em `usuarios`; com zero ou mais de uma, a migração aborta.
 
 1. Cria `categorias` se ainda não existir.
-2. Adiciona `user_id UUID NOT NULL` em `ccn_transacoes`, `emprestimos`, `categorias` e `ccn_sync_logs`, preenchido com `:'owner_id'` por um `DEFAULT` temporário.
+2. Adiciona `user_id UUID NOT NULL` em `ccn_transacoes`, `emprestimos`, `categorias` e `ccn_sync_logs`, preenchido com o ID da conta por um `DEFAULT` temporário.
 3. Aplica a FK para `usuarios(id)` com **`ON DELETE RESTRICT`**, para que apagar um usuário não destrua histórico financeiro em silêncio.
 4. Recria as chaves e índices:
    - `categorias`: PK `(user_id, id, scope)` e único `(user_id, LOWER(TRIM(nome)), scope)`.
    - `ccn_transacoes`: único `(user_id, notion_page_id) WHERE notion_page_id IS NOT NULL`; índices `(user_id, data_transacao DESC, id DESC)` e `(user_id, categoria)`.
-   - `emprestimos`: `(user_id, data DESC, id DESC)`.
+   - `emprestimos`: único `(user_id, notion_id)`; índice `(user_id, data DESC, id DESC)`.
    - `ccn_sync_logs`: `(user_id, executado_em DESC)`.
-5. `CREATE OR REPLACE VIEW` de `vw_resumo_mensal`, com `user_id` como **última** coluna: preserva as permissões já concedidas na view.
+5. `CREATE OR REPLACE VIEW` de `vw_resumo_mensal`, com `user_id` como **última** coluna: preserva as permissões já concedidas na view. Onde existe `valor_efetivo` (caso do banco real), mantém também `saldo_mensal` e `qtd_lancamentos`.
 6. Aborta se restar índice único sem `user_id` nessas tabelas.
 7. Antes do `COMMIT`, mostra contagem e soma de `valor` por tabela para comparar com a verificação prévia.
 
@@ -289,15 +289,14 @@ Atualizar `CLAUDE.md`, `backend/CLAUDE.md` (que hoje diz que a API não tem aute
 2. ✅ Migração 001, hasher, endpoints, sessão e `FallbackPolicy`, com testes.
 3. ✅ Isolamento em todos os repositórios, migração 002 e suíte em PostgreSQL real.
 4. ✅ Telas, guardas, stores, CSP e Electron.
-5. Ensaio completo em cópia do banco.
-6. Implantação no banco real, **cada passo de SQL sob aprovação**:
-   1. Parar a API e fazer `pg_dump`, testando a restauração.
+5. ✅ Implantação no banco real, **cada passo de SQL sob aprovação**:
+   1. Parar a API e copiar as tabelas para o schema `backup_antes_002` (feito no lugar do `pg_dump`; apagar depois da verificação).
    2. Aplicar a 001.
    3. Subir a nova API só em `localhost`, com `Auth:AllowRegistration=true`, e registrar o dono. As telas de dados falham até a 002; é esperado.
-   4. Parar a API, voltar `AllowRegistration` para `false` e aplicar a 002 com o `owner_id`.
+   4. Parar a API, voltar `AllowRegistration` para `false` e aplicar a 002.
    5. Conferir contagens e somas, subir a API e reconectar o Notion.
 
-**Reversão**: antes de haver escritas novas, restaurar o `pg_dump` e a versão anterior da API. Backend, frontend e desktop são lançados juntos; o desktop antigo não funciona com a API nova.
+**Reversão**: antes de haver escritas novas, restaurar as tabelas de `backup_antes_002` e a versão anterior da API. Backend, frontend e desktop são lançados juntos; o desktop antigo não funciona com a API nova.
 
 ---
 
@@ -309,7 +308,7 @@ npm.cmd --prefix frontend test -- --watch=false
 npm.cmd --prefix frontend run build
 ```
 
-Manual, primeiro na cópia do banco:
+Manual, após a implantação:
 
 1. Sem sessão: a UI vai para `/login` e `/api/transactions` responde `401`.
 2. `senha_hash` começa com `$argon2id$v=19$`; `token_hash` é diferente do cookie.

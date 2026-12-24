@@ -42,7 +42,7 @@ CREATE INDEX IF NOT EXISTS idx_ccn_sync_logs_executado_em
 
 CREATE TABLE IF NOT EXISTS money_os.emprestimos (
     id BIGSERIAL PRIMARY KEY,
-    notion_id UUID,
+    notion_id UUID UNIQUE,
     despesa TEXT NOT NULL,
     data DATE NOT NULL,
     valor NUMERIC(14, 2) NOT NULL,

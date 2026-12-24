@@ -77,7 +77,7 @@ public sealed class MigrationTests(PostgresFixture db)
     }
 
     private static string ReadIsolationMigration() =>
-        PostgresFixture.ReadSql("002_user_isolation.sql").Replace(":'owner_id'", $"'{OwnerId}'");
+        PostgresFixture.ReadSql("002_user_isolation.sql");
 
     /// <summary>Columns, constraints, indexes and views, ignoring column order.</summary>
     private async Task<List<string>> DescribeSchemaAsync()

@@ -85,7 +85,8 @@ CREATE TABLE IF NOT EXISTS money_os.emprestimos (
     banco TEXT,
     pessoa TEXT,
     situacao TEXT NOT NULL DEFAULT 'Não Pago',
-    criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT emprestimos_user_notion_id_key UNIQUE (user_id, notion_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_emprestimos_user_data
