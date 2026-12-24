@@ -1,12 +1,13 @@
 using Dapper;
 using ControleGastos.Api.Common.Data;
-using ControleGastos.Api.Common.Security;
+using ControleGastos.Api.Features.Settings;
 
 namespace ControleGastos.Api.Features.Notion;
 
 public interface INotionSyncService
 {
     Task<NotionPullResult> PullTransactionsAsync(
+        Guid userId,
         string token,
         CancellationToken cancellationToken = default);
 }
@@ -14,10 +15,10 @@ public interface INotionSyncService
 public sealed class NotionSyncService(
     IHttpClientFactory httpClientFactory,
     IDatabaseConnectionFactory db,
-    IConfiguration configuration,
-    IAppStateStore? stateStore = null) : INotionSyncService
+    IUserSettingsStore settingsStore) : INotionSyncService
 {
     public async Task<NotionPullResult> PullTransactionsAsync(
+        Guid userId,
         string token,
         CancellationToken cancellationToken = default)
     {
@@ -26,22 +27,21 @@ public sealed class NotionSyncService(
             return new NotionPullResult(false, "Conexão com o PostgreSQL não está configurada.");
         }
 
-        var state = stateStore is not null ? await stateStore.LoadAsync(cancellationToken) : null;
-        var databaseId = ResolveDatabaseId(state?.NotionDatabaseId);
-        if (databaseId is null)
+        var notion = (await settingsStore.LoadAsync(userId, cancellationToken)).Notion;
+        if (!Guid.TryParse(notion.DatabaseId, out var databaseId))
         {
             return new NotionPullResult(
                 false,
-                "Selecione uma base do Notion em Configurações ou configure NOTION_DATABASE_ID no arquivo backend/.env.");
+                "Selecione uma base do Notion em Configurações antes de sincronizar.");
         }
 
         var client = httpClientFactory.CreateClient("Notion");
         var (ok, errorMessage, pages) = await NotionDatabaseReader.FetchAllDatabasePagesAsync(
             client,
             token,
-            databaseId,
+            databaseId.ToString("D"),
             cancellationToken,
-            state?.NotionColumnMapping);
+            notion.ColumnMapping);
         if (!ok)
         {
             return new NotionPullResult(false, errorMessage ?? "Falha ao consultar a base do Notion.");
@@ -51,7 +51,8 @@ public sealed class NotionSyncService(
 
         var existingIds = (await conn.QueryAsync<Guid>(
             new CommandDefinition(
-                "SELECT notion_page_id FROM money_os.ccn_transacoes WHERE notion_page_id IS NOT NULL",
+                "SELECT notion_page_id FROM money_os.ccn_transacoes WHERE user_id = @UserId AND notion_page_id IS NOT NULL",
+                new { UserId = userId },
                 cancellationToken: cancellationToken)))
             .ToHashSet();
 
@@ -63,9 +64,9 @@ public sealed class NotionSyncService(
 
         const string insertSql = """
             INSERT INTO money_os.ccn_transacoes
-                (notion_page_id, data_transacao, descricao, tipo, valor, banco, categoria, origem, notion_created_at, notion_last_edited_at, synced_at, created_at)
+                (user_id, notion_page_id, data_transacao, descricao, tipo, valor, banco, categoria, origem, notion_created_at, notion_last_edited_at, synced_at, created_at)
             VALUES
-                (@NotionPageId, @DataTransacao, @Descricao, @Tipo, @Valor, @Banco, @Categoria, 'notion', @NotionCreatedAt, @NotionLastEditedAt, NOW(), NOW())
+                (@UserId, @NotionPageId, @DataTransacao, @Descricao, @Tipo, @Valor, @Banco, @Categoria, 'notion', @NotionCreatedAt, @NotionLastEditedAt, NOW(), NOW())
             """;
 
         foreach (var page in pages)
@@ -91,6 +92,7 @@ public sealed class NotionSyncService(
                     insertSql,
                     new
                     {
+                        UserId = userId,
                         page.NotionPageId,
                         DataTransacao = page.DataTransacao.Value.ToDateTime(TimeOnly.MinValue),
                         Descricao = page.Descricao.Trim(),
@@ -110,9 +112,9 @@ public sealed class NotionSyncService(
 
         const string logSql = """
             INSERT INTO money_os.ccn_sync_logs
-                (modo, lidos_fonte, inseridos_banco, ignorados_existentes, executado_em)
+                (user_id, modo, lidos_fonte, inseridos_banco, ignorados_existentes, executado_em)
             VALUES
-                ('pull', @Lidos, @Inseridos, @Ignorados, NOW())
+                (@UserId, 'pull', @Lidos, @Inseridos, @Ignorados, NOW())
             """;
 
         await conn.ExecuteAsync(
@@ -120,6 +122,7 @@ public sealed class NotionSyncService(
                 logSql,
                 new
                 {
+                    UserId = userId,
                     Lidos = pages.Count,
                     Inseridos = inserted,
                     Ignorados = ignoredExisting,
@@ -140,20 +143,5 @@ public sealed class NotionSyncService(
             Inserted: inserted,
             IgnoredExisting: ignoredExisting,
             SkippedInvalid: skippedInvalid);
-    }
-
-    private string? ResolveDatabaseId(string? savedDatabaseId)
-    {
-        var raw = !string.IsNullOrWhiteSpace(savedDatabaseId)
-            ? savedDatabaseId
-            : configuration["NOTION_DATABASE_ID"];
-
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return null;
-        }
-
-        var trimmed = raw.Trim();
-        return Guid.TryParse(trimmed, out var parsed) ? parsed.ToString("D") : trimmed;
     }
 }

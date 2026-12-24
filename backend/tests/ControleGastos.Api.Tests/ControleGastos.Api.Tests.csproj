@@ -20,6 +20,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="Fixtures\*.sql" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\database\schema.sql" Link="Fixtures\schema.sql" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\database\migrations\*.sql" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ControleGastos.Api\ControleGastos.Api.csproj" />
   </ItemGroup>
 

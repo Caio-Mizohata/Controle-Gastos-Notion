@@ -6,15 +6,15 @@ namespace ControleGastos.Api.Features.Loans;
 
 public interface ILoansRepository
 {
-    Task<IReadOnlyList<LoanDto>> ListAsync(CancellationToken cancellationToken = default);
-    Task<LoanDto> CreateAsync(LoanWriteCommand command, CancellationToken cancellationToken = default);
-    Task<LoanDto?> UpdateAsync(long id, LoanWriteCommand command, CancellationToken cancellationToken = default);
-    Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<LoanDto>> ListAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<LoanDto> CreateAsync(Guid userId, LoanWriteCommand command, CancellationToken cancellationToken = default);
+    Task<LoanDto?> UpdateAsync(Guid userId, long id, LoanWriteCommand command, CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(Guid userId, long id, CancellationToken cancellationToken = default);
 }
 
 public sealed class LoansRepository(IDatabaseConnectionFactory db) : ILoansRepository
 {
-    public async Task<IReadOnlyList<LoanDto>> ListAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<LoanDto>> ListAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
 
@@ -30,24 +30,25 @@ public sealed class LoansRepository(IDatabaseConnectionFactory db) : ILoansRepos
                 valor,
                 situacao
             FROM money_os.emprestimos
+            WHERE user_id = @UserId
             ORDER BY data DESC, id DESC
             """;
 
         var rows = await conn.QueryAsync<LoanRow>(
-            new CommandDefinition(sql, cancellationToken: cancellationToken));
+            new CommandDefinition(sql, new { UserId = userId }, cancellationToken: cancellationToken));
 
         return rows.Select(MapRow).ToList();
     }
 
-    public async Task<LoanDto> CreateAsync(LoanWriteCommand command, CancellationToken cancellationToken = default)
+    public async Task<LoanDto> CreateAsync(Guid userId, LoanWriteCommand command, CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
 
         const string sql = """
             INSERT INTO money_os.emprestimos
-                (despesa, data, valor, categoria, tipo_pagamento, banco, pessoa, situacao, criado_em)
+                (user_id, despesa, data, valor, categoria, tipo_pagamento, banco, pessoa, situacao, criado_em)
             VALUES
-                (@Despesa, @Data, @Valor, @Categoria, @TipoPagamento, @Banco, @Pessoa, @Situacao, NOW())
+                (@UserId, @Despesa, @Data, @Valor, @Categoria, @TipoPagamento, @Banco, @Pessoa, @Situacao, NOW())
             RETURNING
                 id,
                 despesa,
@@ -63,13 +64,13 @@ public sealed class LoansRepository(IDatabaseConnectionFactory db) : ILoansRepos
         var row = await conn.QuerySingleAsync<LoanRow>(
             new CommandDefinition(
                 sql,
-                BuildParameters(command),
+                BuildParameters(userId, command),
                 cancellationToken: cancellationToken));
 
         return MapRow(row);
     }
 
-    public async Task<LoanDto?> UpdateAsync(long id, LoanWriteCommand command, CancellationToken cancellationToken = default)
+    public async Task<LoanDto?> UpdateAsync(Guid userId, long id, LoanWriteCommand command, CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
 
@@ -84,7 +85,7 @@ public sealed class LoansRepository(IDatabaseConnectionFactory db) : ILoansRepos
                 banco = @Banco,
                 pessoa = @Pessoa,
                 situacao = @Situacao
-            WHERE id = @Id
+            WHERE id = @Id AND user_id = @UserId
             RETURNING
                 id,
                 despesa,
@@ -97,7 +98,7 @@ public sealed class LoansRepository(IDatabaseConnectionFactory db) : ILoansRepos
                 situacao
             """;
 
-        var parameters = new DynamicParameters(BuildParameters(command));
+        var parameters = new DynamicParameters(BuildParameters(userId, command));
         parameters.Add("Id", id);
 
         var row = await conn.QuerySingleOrDefaultAsync<LoanRow>(
@@ -106,19 +107,20 @@ public sealed class LoansRepository(IDatabaseConnectionFactory db) : ILoansRepos
         return row is null ? null : MapRow(row);
     }
 
-    public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteAsync(Guid userId, long id, CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
 
-        const string sql = "DELETE FROM money_os.emprestimos WHERE id = @Id";
+        const string sql = "DELETE FROM money_os.emprestimos WHERE id = @Id AND user_id = @UserId";
         var affected = await conn.ExecuteAsync(
-            new CommandDefinition(sql, new { Id = id }, cancellationToken: cancellationToken));
+            new CommandDefinition(sql, new { Id = id, UserId = userId }, cancellationToken: cancellationToken));
 
         return affected > 0;
     }
 
-    private static object BuildParameters(LoanWriteCommand command) => new
+    private static object BuildParameters(Guid userId, LoanWriteCommand command) => new
     {
+        UserId = userId,
         Despesa = command.Description,
         Data = command.Date.ToDateTime(TimeOnly.MinValue),
         Valor = command.AmountCents / 100m,

@@ -7,31 +7,36 @@ namespace ControleGastos.Api.Features.Transactions;
 public interface ITransactionsRepository
 {
     Task<IReadOnlyList<TransactionDto>> ListAsync(
+        Guid userId,
         TransactionQueryFilter filter,
         CancellationToken cancellationToken = default);
 
     Task<TransactionDto> CreateAsync(
+        Guid userId,
         TransactionWriteCommand command,
         CancellationToken cancellationToken = default);
 
     Task<TransactionDto?> UpdateAsync(
+        Guid userId,
         long id,
         TransactionWriteCommand command,
         CancellationToken cancellationToken = default);
 
-    Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(Guid userId, long id, CancellationToken cancellationToken = default);
 }
 
 public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITransactionsRepository
 {
     public async Task<IReadOnlyList<TransactionDto>> ListAsync(
+        Guid userId,
         TransactionQueryFilter filter,
         CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
 
-        var where = new List<string>();
+        var where = new List<string> { "user_id = @UserId" };
         var parameters = new DynamicParameters();
+        parameters.Add("UserId", userId);
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
@@ -75,7 +80,7 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
             parameters.Add("Bank", filter.Bank);
         }
 
-        var whereSql = where.Count > 0 ? $"WHERE {string.Join(" AND ", where)}" : string.Empty;
+        var whereSql = $"WHERE {string.Join(" AND ", where)}";
         var limitSql = filter.Limit is > 0 ? "LIMIT @Limit" : string.Empty;
         var offsetSql = filter.Offset is > 0 ? "OFFSET @Offset" : string.Empty;
 
@@ -112,6 +117,7 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
     }
 
     public async Task<TransactionDto> CreateAsync(
+        Guid userId,
         TransactionWriteCommand command,
         CancellationToken cancellationToken = default)
     {
@@ -123,9 +129,9 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
 
         const string sql = """
             INSERT INTO money_os.ccn_transacoes
-                (data_transacao, descricao, tipo, valor, banco, categoria, origem, synced_at, created_at)
+                (user_id, data_transacao, descricao, tipo, valor, banco, categoria, origem, synced_at, created_at)
             VALUES
-                (@DataTransacao, @Descricao, @Tipo, @Valor, @Banco, @Categoria, 'app', NOW(), NOW())
+                (@UserId, @DataTransacao, @Descricao, @Tipo, @Valor, @Banco, @Categoria, 'app', NOW(), NOW())
             RETURNING
                 id,
                 descricao,
@@ -141,6 +147,7 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
                 sql,
                 new
                 {
+                    UserId = userId,
                     DataTransacao = command.Date.ToDateTime(TimeOnly.MinValue),
                     Descricao = command.Title,
                     Tipo = dbTipo,
@@ -154,6 +161,7 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
     }
 
     public async Task<TransactionDto?> UpdateAsync(
+        Guid userId,
         long id,
         TransactionWriteCommand command,
         CancellationToken cancellationToken = default)
@@ -174,7 +182,7 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
                 banco = @Banco,
                 categoria = @Categoria,
                 synced_at = NOW()
-            WHERE id = @Id
+            WHERE id = @Id AND user_id = @UserId
             RETURNING
                 id,
                 descricao,
@@ -191,6 +199,7 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
                 new
                 {
                     Id = id,
+                    UserId = userId,
                     DataTransacao = command.Date.ToDateTime(TimeOnly.MinValue),
                     Descricao = command.Title,
                     Tipo = dbTipo,
@@ -203,13 +212,13 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
         return row is null ? null : MapRow(row);
     }
 
-    public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteAsync(Guid userId, long id, CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
 
-        const string sql = "DELETE FROM money_os.ccn_transacoes WHERE id = @Id";
+        const string sql = "DELETE FROM money_os.ccn_transacoes WHERE id = @Id AND user_id = @UserId";
         var affected = await conn.ExecuteAsync(
-            new CommandDefinition(sql, new { Id = id }, cancellationToken: cancellationToken));
+            new CommandDefinition(sql, new { Id = id, UserId = userId }, cancellationToken: cancellationToken));
 
         return affected > 0;
     }

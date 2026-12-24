@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using ControleGastos.Api.Common.Data;
+using ControleGastos.Api.Features.Auth;
 
 namespace ControleGastos.Api.Features.Categories;
 
@@ -6,9 +8,9 @@ public static class CategoriesEndpoints
 {
     public static RouteGroupBuilder MapCategoriesEndpoints(this RouteGroupBuilder api)
     {
-        api.MapGet("/categories", async (ICategoriesRepository repo, CancellationToken ct) =>
+        api.MapGet("/categories", async (ICategoriesRepository repo, ClaimsPrincipal user, CancellationToken ct) =>
         {
-            var items = await repo.ListAsync(ct);
+            var items = await repo.ListAsync(user.GetRequiredUserId(), ct);
             return Results.Ok(items);
         })
         .WithName("GetCategories");
@@ -17,10 +19,11 @@ public static class CategoriesEndpoints
             ICategoriesRepository repo,
             DateOnly? start,
             DateOnly? end,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
             var period = PeriodCalculator.GetPeriodRange(DateOnly.FromDateTime(DateTime.Today));
-            var items = await repo.ListSummaryAsync(start ?? period.Start, end ?? period.End, ct);
+            var items = await repo.ListSummaryAsync(user.GetRequiredUserId(), start ?? period.Start, end ?? period.End, ct);
             return Results.Ok(items);
         })
         .WithName("GetCategoriesSummary");
@@ -28,6 +31,7 @@ public static class CategoriesEndpoints
         api.MapPost("/categories", async (
             UpsertCategoryRequest request,
             ICategoriesRepository repo,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
             var (command, error) = ValidateAndBuildCommand(request);
@@ -36,7 +40,7 @@ public static class CategoriesEndpoints
                 return Results.BadRequest(new { message = error });
             }
 
-            var result = await repo.CreateAsync(command, ct);
+            var result = await repo.CreateAsync(user.GetRequiredUserId(), command, ct);
             return result.Status switch
             {
                 CategoryWriteStatus.Conflict => Results.Conflict(new { message = result.Error }),
@@ -49,6 +53,7 @@ public static class CategoriesEndpoints
             string id,
             UpsertCategoryRequest request,
             ICategoriesRepository repo,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
             var (command, error) = ValidateAndBuildCommand(request);
@@ -57,7 +62,7 @@ public static class CategoriesEndpoints
                 return Results.BadRequest(new { message = error });
             }
 
-            var result = await repo.UpdateAsync(id, command, ct);
+            var result = await repo.UpdateAsync(user.GetRequiredUserId(), id, command, ct);
             return result.Status switch
             {
                 CategoryWriteStatus.NotFound => Results.NotFound(new { message = result.Error }),
@@ -71,9 +76,10 @@ public static class CategoriesEndpoints
             string id,
             string? scope,
             ICategoriesRepository repo,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
-            var result = await repo.DeleteAsync(id, scope, ct);
+            var result = await repo.DeleteAsync(user.GetRequiredUserId(), id, scope, ct);
             return result.Status switch
             {
                 CategoryWriteStatus.NotFound => Results.NotFound(new { message = result.Error }),

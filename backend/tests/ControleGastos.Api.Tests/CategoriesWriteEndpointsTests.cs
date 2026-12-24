@@ -22,6 +22,7 @@ public sealed class CategoriesWriteEndpointsTests : IClassFixture<WebApplication
             builder.UseEnvironment("Testing");
             builder.ConfigureServices(services =>
             {
+                services.AddTestSession();
                 services.RemoveAll<IDatabaseConnectionFactory>();
                 services.RemoveAll<ICategoriesRepository>();
 
@@ -34,7 +35,7 @@ public sealed class CategoriesWriteEndpointsTests : IClassFixture<WebApplication
     [Fact]
     public async Task PostCategory_ValidPayload_ReturnsCreated()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
         var response = await client.PostAsJsonAsync("/api/categories", new
         {
             name = "Educação",
@@ -53,7 +54,7 @@ public sealed class CategoriesWriteEndpointsTests : IClassFixture<WebApplication
     [Fact]
     public async Task PostCategory_DuplicateInSameScope_ReturnsConflict()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
         var response = await client.PostAsJsonAsync("/api/categories", new
         {
             name = "Moradia",
@@ -67,7 +68,7 @@ public sealed class CategoriesWriteEndpointsTests : IClassFixture<WebApplication
     [Fact]
     public async Task PostCategory_InvalidScope_ReturnsBadRequest()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
         var response = await client.PostAsJsonAsync("/api/categories", new
         {
             name = "Investimentos",
@@ -81,7 +82,7 @@ public sealed class CategoriesWriteEndpointsTests : IClassFixture<WebApplication
     [Fact]
     public async Task PutCategory_UpdatesAndReturnsOk()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
         var response = await client.PutAsJsonAsync("/api/categories/cat-moradia", new
         {
             name = "Casa",
@@ -98,7 +99,7 @@ public sealed class CategoriesWriteEndpointsTests : IClassFixture<WebApplication
     [Fact]
     public async Task DeleteCategory_InUseReturnsConflict_UnusedReturnsNoContent()
     {
-        using var client = _factory.CreateClient();
+        using var client = _factory.CreateAuthenticatedClient();
 
         var conflictRes = await client.DeleteAsync("/api/categories/cat-em-uso?scope=transaction");
         Assert.Equal(HttpStatusCode.Conflict, conflictRes.StatusCode);
@@ -125,13 +126,13 @@ public sealed class CategoriesWriteEndpointsTests : IClassFixture<WebApplication
             new("cat-livre", "Livre", "loan", "expense"),
         ];
 
-        public Task<IReadOnlyList<CategoryDto>> ListAsync(CancellationToken ct = default) =>
+        public Task<IReadOnlyList<CategoryDto>> ListAsync(Guid userId, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CategoryDto>>(_items.ToList());
 
-        public Task<IReadOnlyList<CategorySummaryDto>> ListSummaryAsync(DateOnly start, DateOnly end, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<CategorySummaryDto>> ListSummaryAsync(Guid userId, DateOnly start, DateOnly end, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CategorySummaryDto>>([]);
 
-        public Task<CategoryWriteResult> CreateAsync(CategoryWriteCommand command, CancellationToken ct = default)
+        public Task<CategoryWriteResult> CreateAsync(Guid userId, CategoryWriteCommand command, CancellationToken ct = default)
         {
             if (_items.Any(c => c.Scope == command.Scope && c.Id == command.Id))
             {
@@ -142,7 +143,7 @@ public sealed class CategoriesWriteEndpointsTests : IClassFixture<WebApplication
             return Task.FromResult(new CategoryWriteResult(CategoryWriteStatus.Ok, created));
         }
 
-        public Task<CategoryWriteResult> UpdateAsync(string id, CategoryWriteCommand command, CancellationToken ct = default)
+        public Task<CategoryWriteResult> UpdateAsync(Guid userId, string id, CategoryWriteCommand command, CancellationToken ct = default)
         {
             var idx = _items.FindIndex(c => c.Id == id && c.Scope == command.Scope);
             if (idx < 0)
@@ -154,7 +155,7 @@ public sealed class CategoriesWriteEndpointsTests : IClassFixture<WebApplication
             return Task.FromResult(new CategoryWriteResult(CategoryWriteStatus.Ok, updated));
         }
 
-        public Task<CategoryDeleteResult> DeleteAsync(string id, string? scope = null, CancellationToken ct = default)
+        public Task<CategoryDeleteResult> DeleteAsync(Guid userId, string id, string? scope = null, CancellationToken ct = default)
         {
             if (id == "cat-em-uso")
             {

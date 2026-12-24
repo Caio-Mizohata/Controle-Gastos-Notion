@@ -1,4 +1,7 @@
+using System.Security.Claims;
 using ControleGastos.Api.Common.Security;
+using ControleGastos.Api.Features.Auth;
+using ControleGastos.Api.Features.Settings;
 
 namespace ControleGastos.Api.Features.Notion;
 
@@ -19,7 +22,8 @@ public static class NotionEndpoints
         api.MapPost("/integrations/notion/connect", async (
             NotionTokenRequest request,
             INotionApiClient notionClient,
-            IAppStateStore stateStore,
+            IUserSettingsStore store,
+            ClaimsPrincipal user,
             ISecretProtector protector,
             CancellationToken ct) =>
         {
@@ -30,14 +34,15 @@ public static class NotionEndpoints
                 return Results.Ok(check);
             }
 
-            var current = await stateStore.LoadAsync(ct);
-            var protectedToken = protector.Protect(token);
-            await stateStore.SaveAsync(
+            var current = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
+            var protectedToken = protector.Protect(user.GetRequiredUserId(), token);
+            await store.SaveNotionAsync(
+                user.GetRequiredUserId(),
                 current with
                 {
-                    EncryptedNotionToken = protectedToken,
-                    NotionWorkspaceName = check.WorkspaceName,
-                    NotionDatabaseName = check.DatabaseName ?? current.NotionDatabaseName,
+                    EncryptedToken = protectedToken,
+                    WorkspaceName = check.WorkspaceName,
+                    DatabaseName = check.DatabaseName ?? current.DatabaseName,
                 },
                 ct);
 
@@ -46,24 +51,18 @@ public static class NotionEndpoints
                 Ok: true,
                 Message: $"Notion conectado com sucesso ao workspace \"{workspace}\".",
                 WorkspaceName: check.WorkspaceName,
-                DatabaseName: check.DatabaseName ?? current.NotionDatabaseName));
+                DatabaseName: check.DatabaseName ?? current.DatabaseName));
         })
         .WithName("ConnectNotion");
 
         api.MapDelete("/integrations/notion", async (
-            IAppStateStore stateStore,
+            IUserSettingsStore store,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
-            var current = await stateStore.LoadAsync(ct);
-            await stateStore.SaveAsync(
-                current with
-                {
-                    EncryptedNotionToken = null,
-                    NotionWorkspaceName = null,
-                    NotionDatabaseId = null,
-                    NotionDatabaseName = null,
-                    NotionColumnMapping = null,
-                },
+            await store.SaveNotionAsync(
+                user.GetRequiredUserId(),
+                new NotionState(),
                 ct);
 
             return Results.Ok(new NotionConnectionResponse(
@@ -73,13 +72,14 @@ public static class NotionEndpoints
         .WithName("DisconnectNotion");
 
         api.MapPost("/integrations/notion/databases", async (
-            IAppStateStore stateStore,
+            IUserSettingsStore store,
+            ClaimsPrincipal user,
             ISecretProtector protector,
             INotionApiClient notionClient,
             CancellationToken ct) =>
         {
-            var state = await stateStore.LoadAsync(ct);
-            var token = protector.Unprotect(state.EncryptedNotionToken);
+            var notion = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
+            var token = protector.Unprotect(user.GetRequiredUserId(), notion.EncryptedToken);
             if (string.IsNullOrWhiteSpace(token))
             {
                 return Results.BadRequest(new
@@ -97,27 +97,29 @@ public static class NotionEndpoints
 
         api.MapPut("/integrations/notion/database", async (
             SelectNotionDatabaseRequest request,
-            IAppStateStore stateStore,
+            IUserSettingsStore store,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
             var rawId = (request.DatabaseId ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(rawId))
+            if (!Guid.TryParse(rawId, out var parsed))
             {
                 return Results.BadRequest(new { message = "Selecione uma base do Notion." });
             }
 
-            var normalizedId = Guid.TryParse(rawId, out var parsed) ? parsed.ToString("D") : rawId;
-            var current = await stateStore.LoadAsync(ct);
-            var changedDatabase = !string.Equals(current.NotionDatabaseId, normalizedId, StringComparison.OrdinalIgnoreCase);
+            var normalizedId = parsed.ToString("D");
+            var current = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
+            var changedDatabase = !string.Equals(current.DatabaseId, normalizedId, StringComparison.OrdinalIgnoreCase);
 
-            await stateStore.SaveAsync(
+            await store.SaveNotionAsync(
+                user.GetRequiredUserId(),
                 current with
                 {
-                    NotionDatabaseId = normalizedId,
-                    NotionDatabaseName = string.IsNullOrWhiteSpace(request.DatabaseName)
-                        ? current.NotionDatabaseName
+                    DatabaseId = normalizedId,
+                    DatabaseName = string.IsNullOrWhiteSpace(request.DatabaseName)
+                        ? current.DatabaseName
                         : request.DatabaseName.Trim(),
-                    NotionColumnMapping = changedDatabase ? null : current.NotionColumnMapping,
+                    ColumnMapping = changedDatabase ? null : current.ColumnMapping,
                 },
                 ct);
 
@@ -135,13 +137,20 @@ public static class NotionEndpoints
 
         api.MapGet("/integrations/notion/databases/{id}/properties", async (
             string id,
-            IAppStateStore stateStore,
+            IUserSettingsStore store,
+            ClaimsPrincipal user,
             ISecretProtector protector,
             INotionApiClient notionClient,
             CancellationToken ct) =>
         {
-            var state = await stateStore.LoadAsync(ct);
-            var token = protector.Unprotect(state.EncryptedNotionToken);
+            // The id goes into the Notion API path, so only a GUID is accepted.
+            if (!Guid.TryParse(id, out var databaseId))
+            {
+                return Results.BadRequest(new { message = "Identificador da base do Notion inválido." });
+            }
+
+            var notion = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
+            var token = protector.Unprotect(user.GetRequiredUserId(), notion.EncryptedToken);
             if (string.IsNullOrWhiteSpace(token))
             {
                 return Results.BadRequest(new
@@ -150,7 +159,7 @@ public static class NotionEndpoints
                 });
             }
 
-            var result = await notionClient.GetDatabasePropertiesAsync(token, id.Trim(), ct);
+            var result = await notionClient.GetDatabasePropertiesAsync(token, databaseId.ToString("D"), ct);
             return result.Ok
                 ? Results.Ok(result)
                 : Results.BadRequest(new { message = result.Message });
@@ -159,7 +168,8 @@ public static class NotionEndpoints
 
         api.MapPut("/integrations/notion/mapping", async (
             NotionColumnMapping request,
-            IAppStateStore stateStore,
+            IUserSettingsStore store,
+            ClaimsPrincipal user,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(request.DescriptionPropertyId) ||
@@ -185,8 +195,8 @@ public static class NotionEndpoints
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList());
 
-            var current = await stateStore.LoadAsync(ct);
-            await stateStore.SaveAsync(current with { NotionColumnMapping = normalizedMapping }, ct);
+            var current = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
+            await store.SaveNotionAsync(user.GetRequiredUserId(), current with { ColumnMapping = normalizedMapping }, ct);
 
             return Results.Ok(new
             {
@@ -197,13 +207,14 @@ public static class NotionEndpoints
         .WithName("SaveNotionColumnMapping");
 
         api.MapPost("/sync/notion/pull", async (
-            IAppStateStore stateStore,
+            IUserSettingsStore store,
+            ClaimsPrincipal user,
             ISecretProtector protector,
             INotionSyncService syncService,
             CancellationToken ct) =>
         {
-            var state = await stateStore.LoadAsync(ct);
-            var token = protector.Unprotect(state.EncryptedNotionToken);
+            var notion = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
+            var token = protector.Unprotect(user.GetRequiredUserId(), notion.EncryptedToken);
             if (string.IsNullOrWhiteSpace(token))
             {
                 return Results.BadRequest(new
@@ -212,7 +223,7 @@ public static class NotionEndpoints
                 });
             }
 
-            var result = await syncService.PullTransactionsAsync(token, ct);
+            var result = await syncService.PullTransactionsAsync(user.GetRequiredUserId(), token, ct);
             if (!result.Ok)
             {
                 return Results.BadRequest(new { message = result.Message });

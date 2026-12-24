@@ -1,5 +1,4 @@
 using Dapper;
-using Microsoft.AspNetCore.Identity;
 using ControleGastos.Api.Common.Data;
 using ControleGastos.Api.Common.Security;
 
@@ -7,91 +6,57 @@ namespace ControleGastos.Api.Features.Settings;
 
 public interface ISettingsRepository
 {
-    Task<UserSettingsDto> GetAsync(CancellationToken cancellationToken = default);
-    Task<UserSettingsDto> UpdateAsync(UserSettingsDto settings, CancellationToken cancellationToken = default);
-    Task<(bool Ok, string Message)> ChangePasswordAsync(
-        string currentPassword,
-        string newPassword,
+    Task<UserSettingsDto> GetAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Saves name and preferences. E-mail and Notion status have their own endpoints.</summary>
+    Task<UserSettingsDto> UpdateAsync(
+        Guid userId,
+        UserSettingsDto settings,
         CancellationToken cancellationToken = default);
 }
 
 public sealed class SettingsRepository(
     IDatabaseConnectionFactory db,
-    IAppStateStore stateStore,
-    IPasswordHasher<string> passwordHasher) : ISettingsRepository
+    IUserSettingsStore store,
+    ISecretProtector protector) : ISettingsRepository
 {
-    private const string SingleUserKey = "owner";
-
-    public async Task<UserSettingsDto> GetAsync(CancellationToken cancellationToken = default)
+    public async Task<UserSettingsDto> GetAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        var state = await stateStore.LoadAsync(cancellationToken);
-        var lastSyncAt = await ReadLastSyncTimestampAsync(cancellationToken);
+        var state = await store.LoadAsync(userId, cancellationToken);
+        var lastSyncAt = await ReadLastSyncTimestampAsync(userId, cancellationToken);
 
-        var isConnected = !string.IsNullOrWhiteSpace(state.EncryptedNotionToken);
+        var hasToken = !string.IsNullOrWhiteSpace(state.Notion.EncryptedToken);
+        var isConnected = hasToken && protector.Unprotect(userId, state.Notion.EncryptedToken) is not null;
 
         return new UserSettingsDto(
-            Profile: state.Profile,
-            Preferences: state.Preferences,
+            Profile: new UserProfileDto(state.Name, state.Email),
+            Preferences: new UserPreferencesDto(state.Currency, state.MonthStartDay),
             Notion: new NotionIntegrationStatusDto(
                 Connected: isConnected,
-                WorkspaceName: state.NotionWorkspaceName,
-                DatabaseId: state.NotionDatabaseId,
-                DatabaseName: state.NotionDatabaseName,
+                WorkspaceName: state.Notion.WorkspaceName,
+                DatabaseId: state.Notion.DatabaseId,
+                DatabaseName: state.Notion.DatabaseName,
                 LastSyncAt: lastSyncAt,
-                ColumnMapping: state.NotionColumnMapping));
+                StatusMessage: hasToken && !isConnected
+                    ? "Não foi possível ler o token salvo. Conecte o Notion novamente."
+                    : null,
+                ColumnMapping: state.Notion.ColumnMapping));
     }
 
     public async Task<UserSettingsDto> UpdateAsync(
+        Guid userId,
         UserSettingsDto settings,
         CancellationToken cancellationToken = default)
     {
-        var state = await stateStore.LoadAsync(cancellationToken);
-        var clampedDay = Math.Clamp(settings.Preferences.MonthStartDay, 1, 28);
-
-        var updated = state with
-        {
-            Profile = new UserProfileDto(
-                settings.Profile.Name.Trim(),
-                settings.Profile.Email.Trim()),
-            Preferences = new UserPreferencesDto("BRL", clampedDay),
-        };
-
-        await stateStore.SaveAsync(updated, cancellationToken);
-        return await GetAsync(cancellationToken);
+        await store.SaveProfileAsync(
+            userId,
+            settings.Profile.Name.Trim(),
+            Math.Clamp(settings.Preferences.MonthStartDay, 1, 28),
+            cancellationToken);
+        return await GetAsync(userId, cancellationToken);
     }
 
-    public async Task<(bool Ok, string Message)> ChangePasswordAsync(
-        string currentPassword,
-        string newPassword,
-        CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
-        {
-            return (false, "A nova senha deve ter pelo menos 8 caracteres.");
-        }
-
-        var state = await stateStore.LoadAsync(cancellationToken);
-
-        if (!string.IsNullOrWhiteSpace(state.PasswordHash))
-        {
-            var verify = passwordHasher.VerifyHashedPassword(
-                SingleUserKey,
-                state.PasswordHash,
-                currentPassword ?? string.Empty);
-
-            if (verify == PasswordVerificationResult.Failed)
-            {
-                return (false, "A senha atual informada está incorreta.");
-            }
-        }
-
-        var newHash = passwordHasher.HashPassword(SingleUserKey, newPassword);
-        await stateStore.SaveAsync(state with { PasswordHash = newHash }, cancellationToken);
-
-        return (true, "Sua senha de acesso foi atualizada.");
-    }
-
-    private async Task<string?> ReadLastSyncTimestampAsync(CancellationToken cancellationToken)
+    private async Task<string?> ReadLastSyncTimestampAsync(Guid userId, CancellationToken cancellationToken)
     {
         if (!db.IsConfigured)
         {
@@ -104,12 +69,13 @@ public sealed class SettingsRepository(
             const string sql = """
                 SELECT executado_em
                 FROM money_os.ccn_sync_logs
+                WHERE user_id = @UserId
                 ORDER BY executado_em DESC
                 LIMIT 1
                 """;
 
             var ts = await conn.ExecuteScalarAsync<DateTimeOffset?>(
-                new CommandDefinition(sql, cancellationToken: cancellationToken));
+                new CommandDefinition(sql, new { UserId = userId }, cancellationToken: cancellationToken));
 
             return ts?.ToString("O");
         }

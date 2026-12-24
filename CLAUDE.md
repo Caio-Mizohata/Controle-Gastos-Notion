@@ -27,16 +27,17 @@ Repositório: `https://github.com/Caio-Mizohata/Controle-Gastos-Notion` (branch 
 
 ## Backend — `backend/src/ControleGastos.Api/`
 
-Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Repository.cs` (interface + SQL Dapper) e `<X>Endpoints.cs` (rotas); `Transactions` tem também `TransactionRequestValidator.cs` e `Notion` separa `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` e `NotionSyncService.cs`. `Program.cs` (~100 linhas): logging JSON, DI (singletons: conexão, SecretProtector, AppStateStore, PasswordHasher; scoped: repositórios, `INotionApiClient`, `INotionSyncService`), HttpClient `"Notion"`, CORS, `RequestLoggingMiddleware`, grupo `/api`, `/api/health`.
+Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Repository.cs` (interface + SQL Dapper) e `<X>Endpoints.cs` (rotas); `Transactions` tem também `TransactionRequestValidator.cs` e `Notion` separa `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` e `NotionSyncService.cs`. `Program.cs` (~100 linhas): logging JSON, DI (singletons: conexão, SecretProtector, `IPasswordHashingService`; scoped: repositórios, `SessionManager`, `IUserSettingsStore`, `INotionApiClient`, `INotionSyncService`), HttpClient `"Notion"`, CORS, `RequestLoggingMiddleware`, grupo `/api`, `/api/health`.
 
 | Endpoint | Arquivo | Notas |
 |---|---|---|
-| `GET /api/health` | `Program.cs` | estado do banco |
+| `GET /api/health` | `Program.cs` | público; estado do banco e `registrationOpen` |
+| `POST /api/auth/register`, `/login`, `/logout`, `/logout-all`, `GET /api/auth/me`, `PUT /api/auth/email` | `Features/Auth/AuthEndpoints.cs` | cookie de sessão (`SessionManager.cs`), SQL em `AuthRepository.cs`, limites em `AuthRateLimiting.cs`; só register/login são públicas |
 | `GET/POST /api/transactions`, `PUT/DELETE /api/transactions/{id}` | `Features/Transactions/TransactionsEndpoints.cs` | GET filtros: `search,start,end,type,category,bank,limit,offset`; contratos em `TransactionContracts.cs`, SQL em `TransactionsRepository.cs`, validação em `TransactionRequestValidator.cs` |
 | `GET/POST /api/categories`, `PUT/DELETE /api/categories/{id}`, `GET /api/categories/summary?start&end` | `Features/Categories/CategoriesEndpoints.cs` | CRUD em `money_os.categorias` + união com categorias derivadas de transações/empréstimos (`summary` ainda não é usado pelo frontend) |
 | `GET /api/dashboard/summary?referenceDate&monthStartDay` | `Features/Dashboard/DashboardEndpoints.cs` | série mensal + breakdown por categoria (`DashboardRepository.cs`) |
 | `GET/POST /api/loans`, `PUT/DELETE /api/loans/{id}` | `Features/Loans/LoansEndpoints.cs` | CRUD Dapper em `money_os.emprestimos` (`LoansRepository.cs`, `LoanContracts.cs`) |
-| `GET/PUT /api/settings`, `PUT /api/settings/password` | `Features/Settings/SettingsEndpoints.cs` | perfil/preferências/status Notion; senha com `IPasswordHasher` |
+| `GET/PUT /api/settings`, `PUT /api/settings/password` | `Features/Settings/SettingsEndpoints.cs` | perfil/preferências/status Notion, em `money_os.usuarios` via `UserSettingsStore.cs`; o e-mail do body é ignorado; a senha é tratada em `AuthEndpoints.ChangePasswordAsync` |
 | `POST /api/integrations/notion/test`, `POST /api/integrations/notion/connect`, `DELETE /api/integrations/notion`, `POST /api/integrations/notion/databases`, `PUT /api/integrations/notion/database`, `GET /api/integrations/notion/databases/{id}/properties`, `PUT /api/integrations/notion/mapping`, `POST /api/sync/notion/pull` | `Features/Notion/NotionEndpoints.cs` | `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` (mapeamento por ID), `NotionSyncService.cs`; token protegido por `SecretProtector` |
 
 Infra compartilhada (`Common/`):
@@ -45,10 +46,10 @@ Infra compartilhada (`Common/`):
 - `Data/PeriodCalculator.cs` — `PeriodRange`, período por `monthStartDay`.
 - `Data/DomainMappers.cs` — mapeamento de tipos de domínio (centavos, tipo, categoria, banco).
 - `Logging/RequestLoggingMiddleware.cs` — 1 linha JSON por requisição (`Method`, `Route`, `StatusCode`, `ElapsedMs`, `TraceId`).
-- `Security/AppStateStore.cs` (estado persistido em arquivo) · `Security/SecretProtector.cs` (DataProtection p/ token Notion).
+- `Security/SecretProtector.cs` (DataProtection p/ token Notion, por usuário) · `Security/DataProtectionSetup.cs` (pasta das chaves) · `Security/Argon2idPasswordHasher.cs` · `Security/PasswordPolicy.cs` · `Security/ClientRequestMiddleware.cs` (CSRF: `X-CG-Client` + `Origin`).
 
-Testes: `backend/tests/ControleGastos.Api.Tests/` — `HealthEndpointsTests`, `ReadEndpointsTests`, `TransactionsWriteEndpointsTests`, `CategoriesWriteEndpointsTests`, `SettingsAndNotionEndpointsTests`, `PeriodCalculatorTests`, `RoutesCatalogTests`, `NotionPullTests`, `RequestLoggingTests`, `NotionColumnMappingTests`.
-Schema inicial: `backend/database/schema.sql`.
+Testes: `backend/tests/ControleGastos.Api.Tests/` — `HealthEndpointsTests`, `ReadEndpointsTests`, `TransactionsWriteEndpointsTests`, `CategoriesWriteEndpointsTests`, `SettingsAndNotionEndpointsTests`, `PeriodCalculatorTests`, `RoutesCatalogTests`, `NotionPullTests`, `RequestLoggingTests`, `NotionColumnMappingTests`, `AuthEndpointsTests`, `Argon2idPasswordHasherTests`; sessão de teste em `TestAuth.cs`; SQL real em `UserIsolationTests` e `MigrationTests` (`PostgresFixture.cs`, banco `*_teste`).
+Schema inicial: `backend/database/schema.sql`; migrações manuais em `backend/database/migrations/`.
 Config: `appsettings*.json`, `Properties/launchSettings.json`, `ControleGastos.Api.http` (requests de exemplo).
 
 ## Frontend — `frontend/src/app/`

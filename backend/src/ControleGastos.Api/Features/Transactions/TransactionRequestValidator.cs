@@ -7,6 +7,7 @@ namespace ControleGastos.Api.Features.Transactions;
 internal static class TransactionRequestValidator
 {
     public static async Task<(TransactionWriteCommand? Command, string? Error)> ValidateAndBuildCommandAsync(
+        Guid userId,
         UpsertTransactionRequest request,
         ICategoriesRepository categoriesRepo,
         CancellationToken ct)
@@ -42,7 +43,7 @@ internal static class TransactionRequestValidator
             return (null, "Selecione uma categoria.");
         }
 
-        var categories = await categoriesRepo.ListAsync(ct);
+        var categories = await categoriesRepo.ListAsync(userId, ct);
         var matchedCategory = categories.FirstOrDefault(c =>
             string.Equals(c.Id, request.CategoryId, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(c.Name, request.CategoryId, StringComparison.OrdinalIgnoreCase));

@@ -2,19 +2,17 @@ using System.Net;
 using System.Text;
 using ControleGastos.Api.Common.Data;
 using ControleGastos.Api.Features.Notion;
-using Microsoft.Extensions.Configuration;
+using ControleGastos.Api.Features.Settings;
 using Npgsql;
 
 namespace ControleGastos.Api.Tests;
 
 public sealed class NotionPullTests
 {
-    private static readonly IConfiguration ConfigWithDbId = new ConfigurationBuilder()
-        .AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["NOTION_DATABASE_ID"] = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
-        })
-        .Build();
+    private static readonly InMemoryUserSettingsStore SettingsWithDatabase = new(new NotionState
+    {
+        DatabaseId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    });
 
     [Fact]
     public async Task PullTransactions_PaginatesWithCursorBeforeOpeningDatabase()
@@ -68,9 +66,9 @@ public sealed class NotionPullTests
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            ConfigWithDbId);
+            SettingsWithDatabase);
 
-        await Assert.ThrowsAsync<ReachedDbOpenException>(() => service.PullTransactionsAsync("ntn_token"));
+        await Assert.ThrowsAsync<ReachedDbOpenException>(() => service.PullTransactionsAsync(TestAuth.UserId, "ntn_token"));
 
         Assert.Equal(2, callCount);
         Assert.DoesNotContain("start_cursor", receivedBodies[0]);
@@ -92,9 +90,9 @@ public sealed class NotionPullTests
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            ConfigWithDbId);
+            SettingsWithDatabase);
 
-        var result = await service.PullTransactionsAsync("ntn_token");
+        var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
 
         Assert.False(result.Ok);
         Assert.Equal(expectedMessage, result.Message);
@@ -109,9 +107,9 @@ public sealed class NotionPullTests
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            ConfigWithDbId);
+            SettingsWithDatabase);
 
-        var result = await service.PullTransactionsAsync("ntn_token");
+        var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
 
         Assert.False(result.Ok);
         Assert.Equal("Não foi possível consultar a API do Notion. Verifique sua conexão e tente novamente.", result.Message);
@@ -138,9 +136,9 @@ public sealed class NotionPullTests
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            ConfigWithDbId);
+            SettingsWithDatabase);
 
-        var result = await service.PullTransactionsAsync("ntn_token");
+        var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
 
         Assert.False(result.Ok);
         Assert.Equal("Não foi possível consultar a API do Notion. Verifique sua conexão e tente novamente.", result.Message);

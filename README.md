@@ -47,7 +47,7 @@ Aplicação de gerenciamento de finanças pessoais (Web e Desktop) com sincroniz
 - **Empréstimos e Categorias:** as telas existem, mas a API ainda é somente leitura (categorias derivadas das movimentações e lista de empréstimos vazia).
 - **Sincronização unidirecional:** importa do Notion apenas páginas ainda não presentes no banco. Edições/exclusões posteriores não são sincronizadas e nada é enviado de volta ao Notion.
 - **Transferências entre contas próprias** contam como receita e despesa nos totais e gráficos.
-- **Sem autenticação na API:** a senha em Configurações não protege as rotas HTTP. Execute apenas localmente e não exponha a porta `5130` na rede.
+- **Acesso por conta:** a API exige login, e cada conta vê só os próprios dados. As telas de login ainda estão em desenvolvimento. Não exponha a porta `5130` na rede sem HTTPS.
 
 ## Pré-requisitos
 
@@ -90,7 +90,7 @@ cp backend/.env.example backend/.env
 Preencha em `backend/.env`:
 
 - `DB_HOST` (padrão `localhost`), `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` *(ou `ConnectionStrings__NotionFinanceiro`)*
-- `NOTION_DATABASE_ID` *(opcional se você escolher a base na tela de Configurações)*
+- `Auth__AllowRegistration` *(`true` só para criar sua conta; depois volte para `false`)*
 
 > **Atenção:** nunca faça commit de arquivos `.env`.
 
@@ -213,7 +213,8 @@ O backend adota **Vertical Slice Architecture**, organizando o código por funci
 ## Onde ficam os dados
 
 - **Movimentações:** PostgreSQL (`money_os`).
-- **Perfil, preferências, senha (hash), token do Notion (cifrado), base selecionada e mapeamento:** `~/.controle-gastos/app-state.json` na máquina que executa a API (configurável via `AppState:Path`).
+- **Perfil, preferências, senha (hash), token do Notion (cifrado), base selecionada e mapeamento:** tabela `money_os.usuarios`.
+- **Chaves que cifram o token do Notion:** `~/.controle-gastos/keys` na máquina que executa a API (configurável via `DataProtection:KeysPath`).
 
 ## Documentação interna
 
