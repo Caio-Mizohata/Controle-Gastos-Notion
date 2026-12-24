@@ -55,6 +55,18 @@ CREATE TABLE IF NOT EXISTS money_os.emprestimos (
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS money_os.categorias (
+    id TEXT NOT NULL,
+    nome TEXT NOT NULL,
+    scope TEXT NOT NULL CHECK (scope IN ('transaction', 'loan')),
+    kind TEXT NOT NULL CHECK (kind IN ('income', 'expense', 'both')),
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (id, scope)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_categorias_nome_scope
+    ON money_os.categorias (LOWER(TRIM(nome)), scope);
+
 CREATE OR REPLACE VIEW money_os.vw_resumo_mensal AS
 SELECT
     DATE_TRUNC('month', data_transacao)::DATE AS mes_referencia,

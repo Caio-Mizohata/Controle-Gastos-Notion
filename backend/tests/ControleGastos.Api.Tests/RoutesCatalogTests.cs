@@ -43,6 +43,7 @@ public sealed class RoutesCatalogTests : IClassFixture<WebApplicationFactory<Pro
 
         string[] expectedRoutes =
         [
+            "DELETE /api/categories/{id}",
             "DELETE /api/integrations/notion",
             "DELETE /api/loans/{id}",
             "DELETE /api/transactions/{id}",
@@ -54,12 +55,14 @@ public sealed class RoutesCatalogTests : IClassFixture<WebApplicationFactory<Pro
             "GET /api/loans",
             "GET /api/settings",
             "GET /api/transactions",
+            "POST /api/categories",
             "POST /api/integrations/notion/connect",
             "POST /api/integrations/notion/databases",
             "POST /api/integrations/notion/test",
             "POST /api/loans",
             "POST /api/sync/notion/pull",
             "POST /api/transactions",
+            "PUT /api/categories/{id}",
             "PUT /api/integrations/notion/database",
             "PUT /api/integrations/notion/mapping",
             "PUT /api/loans/{id}",

@@ -89,8 +89,9 @@ export class ApiClient {
     return this._http.put<Category>(`${this._baseUrl}/categories/${id}`, payload);
   }
 
-  deleteCategory(id: string): Observable<void> {
-    return this._http.delete<void>(`${this._baseUrl}/categories/${id}`);
+  deleteCategory(id: string, scope?: string): Observable<void> {
+    const query = scope ? `?scope=${encodeURIComponent(scope)}` : '';
+    return this._http.delete<void>(`${this._baseUrl}/categories/${id}${query}`);
   }
 
   getSettings(): Observable<UserSettings> {

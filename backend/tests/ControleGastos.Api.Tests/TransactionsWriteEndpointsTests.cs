@@ -127,6 +127,15 @@ public sealed class TransactionsWriteEndpointsTests : IClassFixture<WebApplicati
 
         public Task<IReadOnlyList<CategorySummaryDto>> ListSummaryAsync(DateOnly start, DateOnly end, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CategorySummaryDto>>([]);
+
+        public Task<CategoryWriteResult> CreateAsync(CategoryWriteCommand command, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CategoryWriteResult> UpdateAsync(string id, CategoryWriteCommand command, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CategoryDeleteResult> DeleteAsync(string id, string? scope = null, CancellationToken ct = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class InMemoryTransactionsRepo : ITransactionsRepository

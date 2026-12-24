@@ -145,7 +145,7 @@ export class Categories {
 
   private async removeCategory(category: Category): Promise<void> {
     try {
-      await this.categoriesStore.remove(category.id);
+      await this.categoriesStore.remove(category.id, category.scope);
       toast.success(`Categoria "${category.name}" excluída.`);
     } catch {
       // Error toast is handled by apiErrorInterceptor.

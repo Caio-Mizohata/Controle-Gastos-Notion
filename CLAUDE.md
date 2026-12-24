@@ -33,7 +33,7 @@ Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Rep
 |---|---|---|
 | `GET /api/health` | `Program.cs` | estado do banco |
 | `GET/POST /api/transactions`, `PUT/DELETE /api/transactions/{id}` | `Features/Transactions/TransactionsEndpoints.cs` | GET filtros: `search,start,end,type,category,bank,limit,offset`; contratos em `TransactionContracts.cs`, SQL em `TransactionsRepository.cs`, validação em `TransactionRequestValidator.cs` |
-| `GET /api/categories`, `GET /api/categories/summary?start&end` | `Features/Categories/CategoriesEndpoints.cs` | só leitura; `summary` ainda não é usado pelo frontend |
+| `GET/POST /api/categories`, `PUT/DELETE /api/categories/{id}`, `GET /api/categories/summary?start&end` | `Features/Categories/CategoriesEndpoints.cs` | CRUD em `money_os.categorias` + união com categorias derivadas de transações/empréstimos (`summary` ainda não é usado pelo frontend) |
 | `GET /api/dashboard/summary?referenceDate&monthStartDay` | `Features/Dashboard/DashboardEndpoints.cs` | série mensal + breakdown por categoria (`DashboardRepository.cs`) |
 | `GET/POST /api/loans`, `PUT/DELETE /api/loans/{id}` | `Features/Loans/LoansEndpoints.cs` | CRUD Dapper em `money_os.emprestimos` (`LoansRepository.cs`, `LoanContracts.cs`) |
 | `GET/PUT /api/settings`, `PUT /api/settings/password` | `Features/Settings/SettingsEndpoints.cs` | perfil/preferências/status Notion; senha com `IPasswordHasher` |
@@ -47,11 +47,9 @@ Infra compartilhada (`Common/`):
 - `Logging/RequestLoggingMiddleware.cs` — 1 linha JSON por requisição (`Method`, `Route`, `StatusCode`, `ElapsedMs`, `TraceId`).
 - `Security/AppStateStore.cs` (estado persistido em arquivo) · `Security/SecretProtector.cs` (DataProtection p/ token Notion).
 
-Testes: `backend/tests/ControleGastos.Api.Tests/` — `HealthEndpointsTests`, `ReadEndpointsTests`, `TransactionsWriteEndpointsTests`, `SettingsAndNotionEndpointsTests`, `PeriodCalculatorTests`, `RoutesCatalogTests`, `NotionPullTests`, `RequestLoggingTests`, `NotionColumnMappingTests`.
+Testes: `backend/tests/ControleGastos.Api.Tests/` — `HealthEndpointsTests`, `ReadEndpointsTests`, `TransactionsWriteEndpointsTests`, `CategoriesWriteEndpointsTests`, `SettingsAndNotionEndpointsTests`, `PeriodCalculatorTests`, `RoutesCatalogTests`, `NotionPullTests`, `RequestLoggingTests`, `NotionColumnMappingTests`.
 Schema inicial: `backend/database/schema.sql`.
 Config: `appsettings*.json`, `Properties/launchSettings.json`, `ControleGastos.Api.http` (requests de exemplo).
-
-**Gaps backend↔frontend**: ainda faltam no backend `POST/PUT/DELETE` de categories (só `GET`). O frontend já chama essas rotas, então criar/editar/excluir categoria falha contra a API real; além disso o backend só devolve categorias `scope: 'transaction'`, e as telas de empréstimo esperam `'loan'`. Os testes do frontend mockam o HTTP e não pegam isso. Confira `grep -rn "Map\(Get\|Post\|Put\|Delete\)" backend/src` antes de assumir.
 
 ## Frontend — `frontend/src/app/`
 

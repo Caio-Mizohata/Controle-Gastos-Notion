@@ -59,13 +59,19 @@ export class CategoriesStore {
       }),
     );
     const current = this.categories();
-    this._resource.set(current.map((item) => (item.id === id ? updated : item)));
+    this._resource.set(
+      current.map((item) =>
+        item.id === id && item.scope === input.scope ? updated : item,
+      ),
+    );
     return updated;
   }
 
-  async remove(id: string): Promise<void> {
-    await firstValueFrom(this._api.deleteCategory(id));
+  async remove(id: string, scope?: Category['scope']): Promise<void> {
+    await firstValueFrom(this._api.deleteCategory(id, scope));
     const current = this.categories();
-    this._resource.set(current.filter((item) => item.id !== id));
+    this._resource.set(
+      current.filter((item) => !(item.id === id && (!scope || item.scope === scope))),
+    );
   }
 }
