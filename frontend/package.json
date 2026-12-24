@@ -1,6 +1,6 @@
 {
   "name": "frontend",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Controle de Gastos Desktop",
   "main": "electron/main.cjs",
   "scripts": {
