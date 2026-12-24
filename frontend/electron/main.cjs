@@ -18,6 +18,7 @@ const { isSameSite, resolveApiOrigin } = require('./api-origin.cjs');
 const { SessionCookieStore } = require('./session-cookie.cjs');
 
 const APP_SCHEME = 'app';
+const WINDOW_ICONS = { darwin: 'icon.icns', win32: 'icon.ico' };
 const DOWNLOAD_PAGE = 'https://github.com/Caio-Mizohata/Controle-Gastos-Notion/releases/latest';
 const APP_ORIGIN = `${APP_SCHEME}://controle-gastos`;
 const DEV_URL = (process.env.ELECTRON_RENDERER_URL || '').replace(/\/+$/, '');
@@ -164,7 +165,7 @@ function createWindow() {
     height: 800,
     minWidth: 960,
     minHeight: 640,
-    icon: path.join(__dirname, process.platform === 'darwin' ? 'icon.icns' : 'icon.ico'),
+    icon: path.join(__dirname, WINDOW_ICONS[process.platform] ?? 'icon.png'),
     title: 'Controle de Gastos',
     autoHideMenuBar: true,
     webPreferences: {
@@ -203,7 +204,8 @@ function registerUpdateHandlers() {
   autoUpdater.autoDownload = false;
   // macOS only installs updates signed with an Apple certificate, which this app does not have.
   const manual = process.platform === 'darwin';
-  autoUpdater.autoInstallOnAppQuit = !manual;
+  // On Linux installing asks for the admin password, so it only happens when the user asks.
+  autoUpdater.autoInstallOnAppQuit = process.platform === 'win32';
 
   const sendStatus = (payload) => {
     for (const win of BrowserWindow.getAllWindows()) {

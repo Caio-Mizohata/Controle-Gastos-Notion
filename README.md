@@ -150,7 +150,7 @@ npm run desktop:dev
 # Build desempacotado para teste rápido (gera frontend/release/)
 npm run desktop:build
 
-# Gerar instalador (Windows NSIS no Windows; macOS .dmg arm64 em um Mac Apple Silicon)
+# Gerar instalador (Windows NSIS no Windows; macOS .dmg arm64 em um Mac Apple Silicon; Linux .deb no Linux)
 npm run desktop:dist
 ```
 
@@ -170,19 +170,19 @@ Inclua a origem do site em `Auth__AllowedOrigins__0` e o host da API em `Allowed
 
 ## Publicar uma versão desktop
 
-O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é disparado quando uma tag `v*` é enviada ao GitHub. Ele cria a release como rascunho, compila os instaladores do **Windows** e do **macOS** envia os arquivos a esse rascunho e só publica quando os seis estão lá. A tag precisa ser igual à versão de `frontend/package.json`. Se um build falhar, a release continua em rascunho: use **Re-run failed jobs** no Actions.
+O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é disparado quando uma tag `v*` é enviada ao GitHub. Ele cria a release como rascunho, compila os instaladores do **Windows**, do **macOS** e do **Linux** (`.deb`), envia os arquivos a esse rascunho e só publica quando os oito estão lá. A tag precisa ser igual à versão de `frontend/package.json`. Se um build falhar, a release continua em rascunho: use **Re-run failed jobs** no Actions.
 
 1. Atualize `version` em `frontend/package.json` e faça o commit.
 2. Crie e envie a tag correspondente:
 
    ```bash
-   git tag v1.2.0
-   git push origin v1.2.0
+   git tag v1.3.0
+   git push origin v1.3.0
    ```
 
 3. Acompanhe a geração na aba **Actions → Release Desktop**.
 
-No app instalado, as atualizações ficam em **Configurações → Atualizações do aplicativo**. No Windows o app baixa e instala; no macOS ele avisa da nova versão e abre a página de download.
+No app instalado, as atualizações ficam em **Configurações → Atualizações do aplicativo**. No Windows o app baixa e instala; no Linux também, pedindo a senha de administrador; no macOS ele avisa da nova versão e abre a página de download.
 
 ### Instalar no macOS
 
@@ -197,6 +197,16 @@ Um app aberto pelo Finder não lê as variáveis do terminal. Para apontar para 
 ```bash
 open -a "Controle de Gastos" --env CONTROLE_GASTOS_API_URL=https://sua-api.exemplo.com
 ```
+
+### Instalar no Linux (Debian, Ubuntu, Linux Mint)
+
+Só há versão `amd64` (64 bits, Intel/AMD). Baixe o `.deb` e, na pasta do download:
+
+```bash
+sudo apt install ./Controle-de-Gastos-1.3.0-amd64.deb
+```
+
+O app aparece no menu, em **Escritório**. Ele precisa da API rodando no próprio computador, ou de um endereço HTTPS em `CONTROLE_GASTOS_API_URL`. Para manter a sessão entre aberturas, o chaveiro do sistema precisa estar ativo (no Mint com Cinnamon já vem).
 
 ## Testes e Build
 
