@@ -9,7 +9,23 @@ permissions:
   contents: write
 
 jobs:
+  # One draft created up front: parallel uploads would otherwise create duplicate releases.
+  create-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check that the tag matches the app version
+        run: test "v$(jq -r .version frontend/package.json)" = "$GITHUB_REF_NAME"
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --generate-notes
+
   build-windows:
+    needs: create-release
     runs-on: windows-latest
     defaults:
       run:
@@ -35,8 +51,7 @@ jobs:
         run: npx ng build && npx electron-builder --win --publish always
 
   build-macos:
-    # After Windows, so both jobs don't create the same release.
-    needs: build-windows
+    needs: create-release
     runs-on: macos-latest
     defaults:
       run:
@@ -61,3 +76,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: npx ng build && npx electron-builder --mac --publish always
+
+  publish-release:
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
