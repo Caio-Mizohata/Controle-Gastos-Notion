@@ -1,8 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { SettingsStore } from '../../core/data';
-import { flushInitialApiRequests } from '../../testing/http-test-helpers';
+import { flushInitialApiRequests, signIn, TEST_USER } from '../../testing/http-test-helpers';
 import { Settings } from './settings';
 
 describe('Settings page', () => {
@@ -16,6 +17,7 @@ describe('Settings page', () => {
     }).compileComponents();
 
     httpMock = TestBed.inject(HttpTestingController);
+    signIn();
   });
 
   afterEach(() => {
@@ -189,5 +191,53 @@ describe('Settings page', () => {
     await fixture.whenStable();
     expect(store.settings().notion.databaseId).toBe('db-123');
     expect(store.settings().notion.columnMapping?.descriptionPropertyId).toBe('c_title');
+  });
+
+  it('changes the login e-mail with the current password and updates the signed-in user', async () => {
+    const fixture = TestBed.createComponent(Settings);
+    fixture.detectChanges();
+    flushInitialApiRequests(httpMock);
+    await fixture.whenStable();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const type = (selector: string, value: string) => {
+      const input = el.querySelector<HTMLInputElement>(selector)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    type('#sec-email', 'novo@exemplo.com');
+    type('#sec-email-password', 'senha atual');
+    el.querySelector('#sec-email')!
+      .closest('form')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+
+    const req = httpMock.expectOne('/api/auth/email');
+    expect(req.request.body).toEqual({
+      currentPassword: 'senha atual',
+      newEmail: 'novo@exemplo.com',
+    });
+    req.flush({ user: { ...TEST_USER, email: 'novo@exemplo.com' } });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('novo@exemplo.com');
+    expect(el.querySelector<HTMLInputElement>('#sec-email-password')!.value).toBe('');
+  });
+
+  it('signs out of every device', async () => {
+    const fixture = TestBed.createComponent(Settings);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    fixture.detectChanges();
+    flushInitialApiRequests(httpMock);
+    await fixture.whenStable();
+
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Sair de todos os dispositivos')!
+      .click();
+    httpMock.expectOne('/api/auth/logout-all').flush(null);
+    await fixture.whenStable();
+
+    expect(TestBed.inject(SettingsStore).settings().profile.name).toBe('');
+    expect(navigate).toHaveBeenCalledWith('/login');
   });
 });

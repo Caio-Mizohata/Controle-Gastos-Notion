@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SettingsStore } from '../../core/data';
-import { flushInitialApiRequests, TEST_REFERENCE_DATE } from '../../testing/http-test-helpers';
+import { flushInitialApiRequests, signIn, TEST_REFERENCE_DATE } from '../../testing/http-test-helpers';
 import { Dashboard } from './dashboard';
 
 function normalizeSpaces(value: string): string {
@@ -20,6 +20,7 @@ describe('Dashboard page', () => {
     }).compileComponents();
 
     httpMock = TestBed.inject(HttpTestingController);
+    signIn();
     TestBed.inject(SettingsStore).setReferenceDate(TEST_REFERENCE_DATE);
   });
 

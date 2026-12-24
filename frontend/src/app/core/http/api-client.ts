@@ -1,19 +1,23 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AuthUser,
   Category,
   CreateCategoryInput,
   CreateLoanInput,
   CreateTransactionInput,
   Loan,
+  LoginInput,
   NotionColumnMapping,
   NotionDatabaseSummary,
   NotionPropertyInfo,
+  RegisterInput,
   Transaction,
   UserSettings,
 } from '../models';
 import { API_BASE_URL } from './api-config';
+import { SKIP_ERROR_TOAST } from './api-error.interceptor';
 
 export interface NotionConnectionResponse {
   readonly ok: boolean;
@@ -35,15 +39,68 @@ export interface NotionDatabasePropertiesResponse {
   readonly suggestedMapping?: NotionColumnMapping | null;
 }
 
+export interface AuthResponse {
+  readonly user: AuthUser;
+}
+
+export interface EmailChangePayload {
+  readonly currentPassword: string;
+  readonly newEmail: string;
+}
+
+export interface HealthResponse {
+  readonly registrationOpen: boolean;
+}
+
 export interface PasswordChangePayload {
   readonly currentPassword: string;
   readonly newPassword: string;
+}
+
+function withoutErrorToast(): { context: HttpContext } {
+  return { context: new HttpContext().set(SKIP_ERROR_TOAST, true) };
 }
 
 @Service()
 export class ApiClient {
   private readonly _http = inject(HttpClient);
   private readonly _baseUrl = inject(API_BASE_URL);
+
+  getHealth(): Observable<HealthResponse> {
+    return this._http.get<HealthResponse>(`${this._baseUrl}/health`, withoutErrorToast());
+  }
+
+  getCurrentUser(): Observable<AuthUser> {
+    return this._http.get<AuthUser>(`${this._baseUrl}/auth/me`, withoutErrorToast());
+  }
+
+  login(payload: LoginInput): Observable<AuthResponse> {
+    return this._http.post<AuthResponse>(
+      `${this._baseUrl}/auth/login`,
+      payload,
+      withoutErrorToast(),
+    );
+  }
+
+  register(payload: RegisterInput): Observable<AuthResponse> {
+    return this._http.post<AuthResponse>(
+      `${this._baseUrl}/auth/register`,
+      payload,
+      withoutErrorToast(),
+    );
+  }
+
+  logout(): Observable<void> {
+    return this._http.post<void>(`${this._baseUrl}/auth/logout`, null);
+  }
+
+  logoutAll(): Observable<void> {
+    return this._http.post<void>(`${this._baseUrl}/auth/logout-all`, null);
+  }
+
+  changeEmail(payload: EmailChangePayload): Observable<AuthResponse> {
+    return this._http.put<AuthResponse>(`${this._baseUrl}/auth/email`, payload);
+  }
 
   getTransactions(): Observable<Transaction[]> {
     return this._http.get<Transaction[]>(`${this._baseUrl}/transactions`);

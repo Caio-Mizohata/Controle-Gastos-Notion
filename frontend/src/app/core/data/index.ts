@@ -1,3 +1,4 @@
+export * from './auth-store';
 export * from './categories-store';
 export * from './dashboard-store';
 export * from './insights';

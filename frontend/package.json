@@ -9,6 +9,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "test:electron": "node --test electron/tests/session.test.cjs",
     "desktop:dev": "node electron/dev.cjs",
     "desktop:build": "npm run build && electron-builder --dir",
     "desktop:dist": "npm run build && electron-builder"
@@ -68,6 +69,7 @@
     "files": [
       "electron/**/*",
       "!electron/dev.cjs",
+      "!electron/tests/**/*",
       "dist/frontend/browser/**/*",
       "package.json",
       "!node_modules/@angular/**/*",

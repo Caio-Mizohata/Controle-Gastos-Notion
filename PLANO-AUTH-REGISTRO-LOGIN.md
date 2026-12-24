@@ -2,7 +2,7 @@
 
 > Revisão 2 (2026-12-24), após auditoria de segurança.
 >
-> **Andamento:** etapas 1, 2 e 3 concluídas no código (2026-12-24). As migrações 001 e 002 ainda **não** foram aplicadas no banco real. Próxima: etapa 4 (telas e Electron).
+> **Andamento:** etapas 1 a 4 concluídas no código (2026-12-24). As migrações 001 e 002 ainda **não** foram aplicadas no banco real. Próxima: etapa 5 (ensaio em cópia do banco).
 
 ## Objetivo
 
@@ -221,7 +221,7 @@ Nome, preferências, base e mapeamento são refeitos na tela, e o Notion é reco
 ## 4. Frontend e Electron
 
 ### `[NEW]` `core/models/auth.model.ts`, `core/data/auth-store.ts`
-- Signals `user`, `authenticated`, `initialized`. **Sem signal de token.**
+- Signals `user`, `authenticated`, `unavailable`. **Sem signal de token.**
 - `bootstrap()` consulta `/api/auth/me`. `401` significa sem sessão; falha de rede mostra erro e "tentar de novo", sem deslogar.
 
 ### `[NEW]` `core/http/auth.interceptor.ts`, `core/auth/auth.guard.ts`
@@ -244,7 +244,8 @@ Logout e expiração cancelam requisições em andamento e limpam todos os store
 ### CSP
 - Enviada por cabeçalho no servidor web e no protocolo `app://`.
 - Base: `default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`.
-- Ajustar `style-src` ao que o build do Angular exigir; não liberar `unsafe-inline` em `script-src`.
+- `style-src 'self' 'unsafe-inline'`, porque o Angular insere estilos de componente em `<style>`; `script-src` continua sem `unsafe-inline`, o que exigiu `inlineCritical: false` em `angular.json`.
+- No app desktop já é aplicada; na web depende do servidor (cabeçalhos no `README.md`).
 
 ### `[MODIFY]` `frontend/electron/main.cjs`
 - Recusar `CONTROLE_GASTOS_API_URL` que não seja HTTPS, exceto loopback.
@@ -287,7 +288,7 @@ Atualizar `CLAUDE.md`, `backend/CLAUDE.md` (que hoje diz que a API não tem aute
 1. ✅ Protótipo do cookie no proxy do Electron.
 2. ✅ Migração 001, hasher, endpoints, sessão e `FallbackPolicy`, com testes.
 3. ✅ Isolamento em todos os repositórios, migração 002 e suíte em PostgreSQL real.
-4. Telas, guardas, stores, CSP e Electron.
+4. ✅ Telas, guardas, stores, CSP e Electron.
 5. Ensaio completo em cópia do banco.
 6. Implantação no banco real, **cada passo de SQL sob aprovação**:
    1. Parar a API e fazer `pg_dump`, testando a restauração.

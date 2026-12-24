@@ -1,6 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { computed, inject, Service, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { Session } from '../auth/session';
 import { formatIsoDateParts, getLastNPeriods, getPeriodRange } from '../format';
 import { API_BASE_URL, ApiClient } from '../http';
 import {
@@ -32,10 +33,13 @@ function getTodayIsoDate(): string {
 @Service()
 export class SettingsStore {
   private readonly _baseUrl = inject(API_BASE_URL);
+  private readonly _session = inject(Session);
   private readonly _api = inject(ApiClient);
   private readonly _referenceDate = signal<string>(getTodayIsoDate());
 
-  private readonly _resource = httpResource<UserSettings>(() => `${this._baseUrl}/settings`);
+  private readonly _resource = httpResource<UserSettings>(() =>
+    this._session.authenticated() ? `${this._baseUrl}/settings` : undefined,
+  );
 
   readonly settings = computed<UserSettings>(() =>
     this._resource.hasValue() ? this._resource.value() : EMPTY_SETTINGS,
@@ -66,6 +70,7 @@ export class SettingsStore {
     const next: UserSettings = { ...this.settings(), profile };
     const saved = await firstValueFrom(this._api.updateSettings(next));
     this._resource.set(saved);
+    this._session.update({ name: saved.profile.name });
     return saved;
   }
 

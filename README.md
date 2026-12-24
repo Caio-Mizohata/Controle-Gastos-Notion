@@ -105,10 +105,11 @@ cd frontend
 npm install
 ```
 
-### 6. Conectar o Notion e mapear colunas
+### 6. Criar a conta, conectar o Notion e mapear colunas
 
 Com backend e frontend em execução:
 
+1. Abra o app e clique em **Criar conta** (só aparece com `Auth__AllowRegistration=true`). Depois volte a opção para `false` e reinicie a API.
 1. Acesse **Configurações → Integração com o Notion**.
 2. Cole o token da integração e clique em **Conectar**.
 3. Clique em **Carregar bases**, selecione a base e clique em **Salvar base**.
@@ -152,7 +153,19 @@ npm run desktop:build
 npm run desktop:dist
 ```
 
-- Para apontar o app desktop para outra API, defina `CONTROLE_GASTOS_API_URL` (padrão: `http://localhost:5130`).
+- Para apontar o app desktop para outra API, defina `CONTROLE_GASTOS_API_URL` (padrão: `http://localhost:5130`). Fora do próprio computador, o endereço precisa usar HTTPS.
+
+### Servir a versão web em produção
+
+Sirva o resultado de `npm run build` e o caminho `/api` na mesma origem, com HTTPS, e envie estes cabeçalhos (o app desktop já os aplica):
+
+```text
+Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+```
+
+Inclua a origem do site em `Auth__AllowedOrigins__0` e o host da API em `AllowedHosts`.
 
 ## Publicar uma versão desktop
 

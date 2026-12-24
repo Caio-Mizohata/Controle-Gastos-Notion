@@ -1,6 +1,7 @@
 import { httpResource } from '@angular/common/http';
 import { computed, inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { Session } from '../auth/session';
 import { API_BASE_URL, ApiClient } from '../http';
 import { CreateLoanInput, Loan } from '../models';
 
@@ -13,9 +14,12 @@ export interface PersonLoanTotal {
 @Service()
 export class LoansStore {
   private readonly _baseUrl = inject(API_BASE_URL);
+  private readonly _session = inject(Session);
   private readonly _api = inject(ApiClient);
 
-  private readonly _resource = httpResource<Loan[]>(() => `${this._baseUrl}/loans`);
+  private readonly _resource = httpResource<Loan[]>(() =>
+    this._session.authenticated() ? `${this._baseUrl}/loans` : undefined,
+  );
 
   readonly loading = computed(() => this._resource.isLoading());
   readonly error = computed(() => this._resource.error());

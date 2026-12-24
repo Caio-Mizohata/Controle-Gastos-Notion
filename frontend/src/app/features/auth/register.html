@@ -1,0 +1,89 @@
+<app-auth-page title="Criar conta" description="Seus dados ficam visíveis só para você.">
+  <form class="flex flex-col gap-4" (submit)="onSubmit($event)" novalidate>
+    @if (errorMessage()) {
+      <p role="alert" class="text-sm text-destructive">{{ errorMessage() }}</p>
+    }
+
+    <div hlmField>
+      <label hlmFieldLabel for="register-name">Nome</label>
+      <input
+        hlmInput
+        id="register-name"
+        type="text"
+        autocomplete="name"
+        [formField]="registerForm.name"
+      />
+      @if (showErrors() && registerForm.name().errors().length > 0) {
+        <hlm-field-error>{{ registerForm.name().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+
+    <div hlmField>
+      <label hlmFieldLabel for="register-email">E-mail</label>
+      <input
+        hlmInput
+        id="register-email"
+        type="email"
+        autocomplete="username"
+        [formField]="registerForm.email"
+      />
+      @if (showErrors() && registerForm.email().errors().length > 0) {
+        <hlm-field-error>{{ registerForm.email().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+
+    <div hlmField>
+      <div class="flex items-center justify-between">
+        <label hlmFieldLabel for="register-password">Senha</label>
+        <button
+          type="button"
+          hlmBtn
+          variant="link"
+          size="sm"
+          class="h-auto p-0"
+          aria-controls="register-password register-confirm"
+          (click)="showPassword.set(!showPassword())"
+        >
+          {{ showPassword() ? 'Ocultar senhas' : 'Mostrar senhas' }}
+        </button>
+      </div>
+      <input
+        hlmInput
+        id="register-password"
+        [type]="showPassword() ? 'text' : 'password'"
+        autocomplete="new-password"
+        aria-describedby="register-password-hint"
+        [formField]="registerForm.password"
+      />
+      <p hlmFieldDescription id="register-password-hint">
+        Mínimo de 8 caracteres. Uma frase com 15 ou mais é mais segura.
+      </p>
+      @if (showErrors() && registerForm.password().errors().length > 0) {
+        <hlm-field-error>{{ registerForm.password().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+
+    <div hlmField>
+      <label hlmFieldLabel for="register-confirm">Repita a senha</label>
+      <input
+        hlmInput
+        id="register-confirm"
+        [type]="showPassword() ? 'text' : 'password'"
+        autocomplete="new-password"
+        [formField]="registerForm.confirmPassword"
+      />
+      @if (showErrors() && registerForm.confirmPassword().errors().length > 0) {
+        <hlm-field-error>{{ registerForm.confirmPassword().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+
+    <button type="submit" hlmBtn class="w-full" [disabled]="registerForm().submitting()">
+      {{ registerForm().submitting() ? 'Criando conta…' : 'Criar conta' }}
+    </button>
+
+    <p class="text-center text-sm text-muted-foreground">
+      Já tem conta?
+      <a routerLink="/login" class="font-medium text-foreground underline">Entrar</a>
+    </p>
+  </form>
+</app-auth-page>

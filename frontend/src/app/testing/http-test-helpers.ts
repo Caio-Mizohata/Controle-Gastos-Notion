@@ -1,5 +1,7 @@
 import { HttpTestingController } from '@angular/common/http/testing';
-import { Category, Loan, Transaction, UserSettings } from '../core/models';
+import { TestBed } from '@angular/core/testing';
+import { Session } from '../core/auth/session';
+import { AuthUser, Category, Loan, Transaction, UserSettings } from '../core/models';
 
 export const TEST_REFERENCE_DATE = '2026-12-21';
 
@@ -138,6 +140,17 @@ export const TEST_SETTINGS: UserSettings = {
   preferences: { currency: 'BRL', monthStartDay: 1 },
   notion: { connected: false },
 };
+
+export const TEST_USER: AuthUser = {
+  id: 'user-1',
+  name: 'Usuário Teste',
+  email: 'usuario@exemplo.com',
+};
+
+/** Stores only read from the API while someone is signed in. */
+export function signIn(user: AuthUser = TEST_USER): void {
+  TestBed.inject(Session).start(user);
+}
 
 export function flushInitialApiRequests(
   httpMock: HttpTestingController,

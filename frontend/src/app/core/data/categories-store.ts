@@ -1,15 +1,19 @@
 import { httpResource } from '@angular/common/http';
 import { computed, inject, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { Session } from '../auth/session';
 import { API_BASE_URL, ApiClient } from '../http';
 import { Category, CreateCategoryInput } from '../models';
 
 @Service()
 export class CategoriesStore {
   private readonly _baseUrl = inject(API_BASE_URL);
+  private readonly _session = inject(Session);
   private readonly _api = inject(ApiClient);
 
-  private readonly _resource = httpResource<Category[]>(() => `${this._baseUrl}/categories`);
+  private readonly _resource = httpResource<Category[]>(() =>
+    this._session.authenticated() ? `${this._baseUrl}/categories` : undefined,
+  );
 
   readonly categories = computed<readonly Category[]>(() =>
     this._resource.hasValue() ? this._resource.value() : [],

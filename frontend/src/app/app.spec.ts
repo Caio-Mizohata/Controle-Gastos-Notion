@@ -6,7 +6,7 @@ import { provideRouter, Router } from '@angular/router';
 import { provideHlmSidebarConfig } from '@spartan-ng/helm/sidebar';
 import { App } from './app';
 import { routes } from './app.routes';
-import { flushInitialApiRequests } from './testing/http-test-helpers';
+import { flushInitialApiRequests, signIn } from './testing/http-test-helpers';
 
 function ensureMatchMedia(): void {
   if (typeof window.matchMedia === 'function') {
@@ -48,6 +48,7 @@ describe('App Shell & Routes', () => {
     }).compileComponents();
 
     httpMock = TestBed.inject(HttpTestingController);
+    signIn();
   });
 
   it('should create the app with sidebar, header, and main region', async () => {

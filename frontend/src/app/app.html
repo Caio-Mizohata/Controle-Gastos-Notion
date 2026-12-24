@@ -1,1 +1,14 @@
-<app-shell />
+@if (auth.unavailable()) {
+  <main class="mx-auto flex min-h-svh w-full max-w-md flex-col justify-center gap-4 px-4">
+    <h1 class="text-xl font-semibold">Controle de Gastos</h1>
+    <p role="alert" class="text-sm text-muted-foreground">
+      Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.
+    </p>
+    <button type="button" hlmBtn class="self-start" [disabled]="retrying()" (click)="retry()">
+      Tentar novamente
+    </button>
+  </main>
+}
+
+<router-outlet />
+<hlm-toaster />

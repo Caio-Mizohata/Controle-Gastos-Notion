@@ -3,21 +3,45 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow, ipcMain, net, protocol, shell } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  net,
+  protocol,
+  safeStorage,
+  shell,
+} = require('electron');
 const { autoUpdater } = require('electron-updater');
+const { isSameSite, resolveApiOrigin } = require('./api-origin.cjs');
+const { SessionCookieStore } = require('./session-cookie.cjs');
 
 const APP_SCHEME = 'app';
 const APP_ORIGIN = `${APP_SCHEME}://controle-gastos`;
-const API_ORIGIN = (process.env.CONTROLE_GASTOS_API_URL || 'http://localhost:5130').replace(
-  /\/+$/,
-  '',
-);
 const DEV_URL = (process.env.ELECTRON_RENDERER_URL || '').replace(/\/+$/, '');
 const BROWSER_DIR = path.resolve(__dirname, '../dist/frontend/browser');
+
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "connect-src 'self'",
+  "img-src 'self' data:",
+  // Angular adds component styles as <style> elements.
+  "style-src 'self' 'unsafe-inline'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+let apiOrigin;
+let sessionCookie;
 
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
   'content-length',
+  'cookie',
   'host',
   'keep-alive',
   'origin',
@@ -65,7 +89,7 @@ function resolveStaticFile(pathname) {
 }
 
 async function proxyApiRequest(request, reqUrl) {
-  const targetUrl = `${API_ORIGIN}${reqUrl.pathname}${reqUrl.search}`;
+  const targetUrl = `${apiOrigin}${reqUrl.pathname}${reqUrl.search}`;
   const headers = new Headers();
 
   for (const [key, value] of request.headers.entries()) {
@@ -74,9 +98,17 @@ async function proxyApiRequest(request, reqUrl) {
     }
   }
 
+  const sentCookie = sessionCookie.header();
+  if (sentCookie) {
+    headers.set('Cookie', sentCookie);
+  }
+
   const init = {
     method: request.method,
     headers,
+    // The cookie is handled here; it must not enter the browser session or follow a redirect.
+    credentials: 'omit',
+    redirect: 'error',
   };
 
   if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -87,7 +119,17 @@ async function proxyApiRequest(request, reqUrl) {
   }
 
   try {
-    return await net.fetch(targetUrl, init);
+    const response = await net.fetch(targetUrl, init);
+    await sessionCookie.update(response.headers.getSetCookie(), sentCookie);
+
+    const responseHeaders = new Headers(response.headers);
+    for (const name of ['set-cookie', 'content-encoding', 'content-length']) {
+      responseHeaders.delete(name);
+    }
+    return new Response(response.status === 204 ? null : response.body, {
+      status: response.status,
+      headers: responseHeaders,
+    });
   } catch {
     return Response.error();
   }
@@ -106,7 +148,12 @@ function registerAppProtocol() {
       return new Response('Not found', { status: 404 });
     }
 
-    return net.fetch(pathToFileURL(filePath).toString());
+    const file = await net.fetch(pathToFileURL(filePath).toString());
+    const headers = new Headers(file.headers);
+    headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Referrer-Policy', 'no-referrer');
+    return new Response(file.body, { status: file.status, headers });
   });
 }
 
@@ -139,8 +186,7 @@ function createWindow() {
   });
 
   win.webContents.on('will-navigate', (event, url) => {
-    const allowedOrigin = DEV_URL || APP_ORIGIN;
-    if (!url.startsWith(allowedOrigin)) {
+    if (!isSameSite(url, DEV_URL || APP_ORIGIN)) {
       event.preventDefault();
     }
   });
@@ -219,8 +265,35 @@ function registerUpdateHandlers() {
   });
 }
 
-app.whenReady().then(() => {
+function createSessionCookieStore() {
+  return new SessionCookieStore({
+    file: path.join(app.getPath('userData'), 'session.bin'),
+    apiOrigin,
+    encryption: {
+      isAvailable: async () =>
+        (await safeStorage.isAsyncEncryptionAvailable()) &&
+        // On Linux without a keyring, Electron "encrypts" with a fixed key.
+        !(
+          process.platform === 'linux' &&
+          safeStorage.getSelectedStorageBackend() === 'basic_text'
+        ),
+      encrypt: (text) => safeStorage.encryptStringAsync(text),
+      decrypt: async (data) => (await safeStorage.decryptStringAsync(data)).result,
+    },
+  });
+}
+
+app.whenReady().then(async () => {
   if (!DEV_URL) {
+    try {
+      apiOrigin = resolveApiOrigin(process.env.CONTROLE_GASTOS_API_URL);
+    } catch (error) {
+      dialog.showErrorBox('Controle de Gastos', error.message);
+      app.quit();
+      return;
+    }
+    sessionCookie = createSessionCookieStore();
+    await sessionCookie.load();
     registerAppProtocol();
   }
   registerUpdateHandlers();

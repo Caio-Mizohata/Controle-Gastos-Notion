@@ -1,0 +1,59 @@
+<app-auth-page title="Entrar" description="Acesse sua conta para ver suas finanças.">
+  <form class="flex flex-col gap-4" (submit)="onSubmit($event)" novalidate>
+    @if (errorMessage()) {
+      <p role="alert" class="text-sm text-destructive">{{ errorMessage() }}</p>
+    }
+
+    <div hlmField>
+      <label hlmFieldLabel for="login-email">E-mail</label>
+      <input
+        hlmInput
+        id="login-email"
+        type="email"
+        autocomplete="username"
+        [formField]="loginForm.email"
+      />
+      @if (showErrors() && loginForm.email().errors().length > 0) {
+        <hlm-field-error>{{ loginForm.email().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+
+    <div hlmField>
+      <div class="flex items-center justify-between">
+        <label hlmFieldLabel for="login-password">Senha</label>
+        <button
+          type="button"
+          hlmBtn
+          variant="link"
+          size="sm"
+          class="h-auto p-0"
+          aria-controls="login-password"
+          (click)="showPassword.set(!showPassword())"
+        >
+          {{ showPassword() ? 'Ocultar senha' : 'Mostrar senha' }}
+        </button>
+      </div>
+      <input
+        hlmInput
+        id="login-password"
+        [type]="showPassword() ? 'text' : 'password'"
+        autocomplete="current-password"
+        [formField]="loginForm.password"
+      />
+      @if (showErrors() && loginForm.password().errors().length > 0) {
+        <hlm-field-error>{{ loginForm.password().errors()[0].message }}</hlm-field-error>
+      }
+    </div>
+
+    <button type="submit" hlmBtn class="w-full" [disabled]="loginForm().submitting()">
+      {{ loginForm().submitting() ? 'Entrando…' : 'Entrar' }}
+    </button>
+
+    @if (registrationOpen()) {
+      <p class="text-center text-sm text-muted-foreground">
+        Ainda não tem conta?
+        <a routerLink="/registro" class="font-medium text-foreground underline">Criar conta</a>
+      </p>
+    }
+  </form>
+</app-auth-page>
