@@ -84,7 +84,7 @@ Estilo/tema: `src/styles.css` (tokens de cor Tailwind), `src/index.html`.
 Ícone: `public/favicon.ico` (web), `electron/icon.ico` (Windows) e `electron/icon.icns` (macOS — `package.json` → `build.mac.icon` e `electron/main.cjs`); manter iguais.
 
 **Desktop** (`frontend/electron/`): `main.cjs` (janela, protocolo `app://` com CSP e proxy de `/api`, `electron-updater`), `session-cookie.cjs` (cookie de sessão só no processo principal, cifrado em disco), `api-origin.cjs` (exige HTTPS fora do loopback), `preload.cjs` (expõe `window.desktop`), `dev.cjs` (sobe Angular + Electron). A tela de atualização fica em `features/settings/settings.*` (`isDesktop`).
-**Release**: tag `v*` dispara `.github/workflows/release-desktop.yml` (só Windows), que publica no GitHub Releases do repositório em `frontend/package.json` → `build.publish`. Passo a passo no `README.md`.
+**Release**: tag `v*` dispara `.github/workflows/release-desktop.yml` (Windows, depois macOS só arm64 com assinatura ad-hoc; no macOS a atualização é manual), que publica no GitHub Releases do repositório em `frontend/package.json` → `build.publish`. Passo a passo no `README.md`.
 
 **UI spartan/ui**: `frontend/libs/ui/<comp>/src/index.ts`, importado via alias `@spartan-ng/helm/<comp>` (em `frontend/tsconfig.json`). Instalados: badge, button, card, chart, dialog, empty, field, input, label, native-select, select, separator, sheet, sidebar, skeleton, sonner, spinner, switch, table, toggle, toggle-group, tooltip, utils. Para adicionar: `ng g @spartan-ng/cli:ui <nome>` (config `frontend/components.json`).
 

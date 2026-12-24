@@ -224,6 +224,37 @@ describe('Settings page', () => {
     expect(el.querySelector<HTMLInputElement>('#sec-email-password')!.value).toBe('');
   });
 
+  it('opens the download page instead of downloading when the update is manual', async () => {
+    const downloadUpdate = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('desktop', {
+      isElectron: true,
+      platform: 'darwin',
+      downloadUpdate,
+      onUpdateStatus: (callback: (status: object) => void) => {
+        callback({ state: 'available', version: '9.9.9', manual: true });
+        return () => undefined;
+      },
+    });
+
+    const fixture = TestBed.createComponent(Settings);
+    fixture.detectChanges();
+    flushInitialApiRequests(httpMock);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === 'Abrir página de download')!
+      .click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(downloadUpdate).toHaveBeenCalled();
+    expect(el.textContent).toContain('v9.9.9');
+    expect(el.textContent).not.toContain('Baixando atualização');
+    vi.unstubAllGlobals();
+  });
+
   it('signs out of every device', async () => {
     const fixture = TestBed.createComponent(Settings);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
