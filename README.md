@@ -170,7 +170,7 @@ Inclua a origem do site em `Auth__AllowedOrigins__0` e o host da API em `Allowed
 
 ## Publicar uma versão desktop
 
-O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é disparado quando uma tag `v*` é enviada ao GitHub. Ele cria a release como rascunho, compila os instaladores do **Windows** e do **macOS** e só publica quando os dois terminam. A tag precisa ser igual à versão de `frontend/package.json`. Se um build falhar, a release continua em rascunho: use **Re-run failed jobs** no Actions.
+O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é disparado quando uma tag `v*` é enviada ao GitHub. Ele cria a release como rascunho, compila os instaladores do **Windows** e do **macOS** envia os arquivos a esse rascunho e só publica quando os seis estão lá. A tag precisa ser igual à versão de `frontend/package.json`. Se um build falhar, a release continua em rascunho: use **Re-run failed jobs** no Actions.
 
 1. Atualize `version` em `frontend/package.json` e faça o commit.
 2. Crie e envie a tag correspondente:

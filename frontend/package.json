@@ -84,6 +84,7 @@
     ],
     "win": {
       "icon": "electron/icon.ico",
+      "artifactName": "Controle-de-Gastos-Setup-${version}.${ext}",
       "target": [
         "nsis"
       ]
