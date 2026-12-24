@@ -60,7 +60,7 @@
         "provider": "github",
         "owner": "Caio-Mizohata",
         "repo": "Controle-Gastos-Notion",
-        "releaseType": "release"
+        "releaseType": "draft"
       }
     ],
     "directories": {
