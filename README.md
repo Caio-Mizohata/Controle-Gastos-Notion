@@ -38,16 +38,17 @@ Aplicação de gerenciamento de finanças pessoais (Web e Desktop) com sincroniz
 
 - **Visão geral (navegação mensal):** totais de receitas e despesas, comparativo receitas × despesas dos últimos 6 meses, despesas por categoria, ritmo de gastos acumulado vs. mês anterior, ranking de categorias, calendário de gastos e maiores gastos do mês (todos com tooltip interativo).
 - **Movimentações, Receitas e Despesas:** listagem, filtros, criação, edição e exclusão.
+- **Empréstimos e Categorias:** criação, edição e exclusão.
+- **Contas de usuário:** cadastro (fechado por padrão) e login na web e no desktop.
 - **Integração com Notion:** seleção da base de dados, mapeamento de colunas e importação sob demanda.
 - **Configurações:** perfil do usuário e definição do dia de início do mês financeiro.
 - **Atualizações do app desktop:** verificação, download e instalação de novas versões diretamente em **Configurações**.
 
 ### Limitações atuais
 
-- **Empréstimos e Categorias:** as telas existem, mas a API ainda é somente leitura (categorias derivadas das movimentações e lista de empréstimos vazia).
 - **Sincronização unidirecional:** importa do Notion apenas páginas ainda não presentes no banco. Edições/exclusões posteriores não são sincronizadas e nada é enviado de volta ao Notion.
 - **Transferências entre contas próprias** contam como receita e despesa nos totais e gráficos.
-- **Acesso por conta:** a API exige login, e cada conta vê só os próprios dados. As telas de login ainda estão em desenvolvimento. Não exponha a porta `5130` na rede sem HTTPS.
+- **Acesso por conta:** a API exige login, e cada conta vê só os próprios dados. Não exponha a porta `5130` na rede sem HTTPS.
 
 ## Pré-requisitos
 
@@ -177,8 +178,8 @@ O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é dis
 2. Crie e envie a tag correspondente:
 
    ```bash
-   git tag v1.0.1
-   git push origin v1.0.1
+   git tag v1.1.0
+   git push origin v1.1.0
    ```
 
 3. Acompanhe a geração na aba **Actions → Release Desktop**.
