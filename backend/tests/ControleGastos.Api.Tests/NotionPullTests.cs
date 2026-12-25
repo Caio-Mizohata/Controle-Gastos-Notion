@@ -66,7 +66,8 @@ public sealed class NotionPullTests
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            SettingsWithDatabase);
+            SettingsWithDatabase,
+            new FreeUserLock());
 
         await Assert.ThrowsAsync<ReachedDbOpenException>(() => service.PullTransactionsAsync(TestAuth.UserId, "ntn_token"));
 
@@ -90,7 +91,8 @@ public sealed class NotionPullTests
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            SettingsWithDatabase);
+            SettingsWithDatabase,
+            new FreeUserLock());
 
         var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
 
@@ -107,7 +109,8 @@ public sealed class NotionPullTests
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            SettingsWithDatabase);
+            SettingsWithDatabase,
+            new FreeUserLock());
 
         var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
 
@@ -136,7 +139,8 @@ public sealed class NotionPullTests
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            SettingsWithDatabase);
+            SettingsWithDatabase,
+            new FreeUserLock());
 
         var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
 

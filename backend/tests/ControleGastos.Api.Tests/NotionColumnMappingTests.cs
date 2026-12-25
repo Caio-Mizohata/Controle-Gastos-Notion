@@ -138,7 +138,8 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            stateStore);
+            stateStore,
+            new FreeUserLock());
 
         var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
 
@@ -164,7 +165,8 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
         var service = new NotionSyncService(
             new StubHttpClientFactory(handler),
             new StopAtDbOpenFactory(),
-            stateStore);
+            stateStore,
+            new FreeUserLock());
 
         await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
 

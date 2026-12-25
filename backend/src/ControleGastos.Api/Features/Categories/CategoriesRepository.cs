@@ -1,5 +1,7 @@
 using Dapper;
 using ControleGastos.Api.Common.Data;
+using ControleGastos.Api.Features.Notion;
+using Npgsql;
 
 namespace ControleGastos.Api.Features.Categories;
 
@@ -16,7 +18,10 @@ public interface ICategoriesRepository
     Task<CategoryDeleteResult> DeleteAsync(Guid userId, string id, string? scope = null, CancellationToken cancellationToken = default);
 }
 
-public sealed class CategoriesRepository(IDatabaseConnectionFactory db) : ICategoriesRepository
+public sealed class CategoriesRepository(
+    IDatabaseConnectionFactory db,
+    INotionOutboxRepository outbox,
+    NotionOutboxSignal signal) : ICategoriesRepository
 {
     public async Task<IReadOnlyList<CategoryDto>> ListAsync(Guid userId, CancellationToken cancellationToken = default)
     {
@@ -267,9 +272,16 @@ public sealed class CategoriesRepository(IDatabaseConnectionFactory db) : ICateg
             transaction: tx,
             cancellationToken: cancellationToken));
 
+        var queued = false;
         if (!string.Equals(current.Name, command.Name, StringComparison.Ordinal))
         {
-            var cascadeSql = string.Equals(current.Scope, "loan", StringComparison.OrdinalIgnoreCase)
+            var isLoan = string.Equals(current.Scope, "loan", StringComparison.OrdinalIgnoreCase);
+            if (!isLoan)
+            {
+                queued = await EnqueueRenameAsync(conn, tx, userId, current.Name, command.Name, cancellationToken);
+            }
+
+            var cascadeSql = isLoan
                 ? """
                   UPDATE money_os.emprestimos
                   SET categoria = @NewName
@@ -293,10 +305,51 @@ public sealed class CategoriesRepository(IDatabaseConnectionFactory db) : ICateg
         }
 
         await tx.CommitAsync(cancellationToken);
+        if (queued)
+        {
+            signal.Notify();
+        }
 
         return new CategoryWriteResult(
             CategoryWriteStatus.Ok,
             new CategoryDto(command.Id, command.Name, command.Scope, command.Kind));
+    }
+
+    /// <summary>Locks the rows about to be renamed and queues them as edits of the category.</summary>
+    private async Task<bool> EnqueueRenameAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        Guid userId,
+        string oldName,
+        string newName,
+        CancellationToken cancellationToken)
+    {
+        var rows = await conn.QueryAsync<RenamedRow>(new CommandDefinition(
+            """
+            SELECT id, notion_page_id, descricao, data_transacao, tipo, valor, banco, categoria
+            FROM money_os.ccn_transacoes
+            WHERE user_id = @UserId
+              AND (LOWER(TRIM(categoria)) = LOWER(TRIM(@OldName))
+                OR (LOWER(TRIM(@OldName)) = 'transferência' AND LOWER(TRIM(categoria)) = 'transferencia'))
+            ORDER BY id
+            FOR UPDATE
+            """,
+            new { UserId = userId, OldName = oldName },
+            tx,
+            cancellationToken: cancellationToken));
+
+        var newCategory = DomainMappers.NormalizeCategoryName(newName);
+        var changes = rows
+            .Where(row => DomainMappers.NormalizeCategoryName(row.categoria) != newCategory)
+            .Select(row => new NotionChange(
+                row.id,
+                row.notion_page_id,
+                NotionJobOperation.Update,
+                new NotionTransactionData(
+                    row.descricao, row.data_transacao, row.tipo, Math.Abs(row.valor), row.banco, row.categoria),
+                [NotionFields.Category]))
+            .ToList();
+        return await outbox.EnqueueAsync(conn, tx, userId, changes, cancellationToken);
     }
 
     public async Task<CategoryDeleteResult> DeleteAsync(Guid userId, string id, string? scope = null, CancellationToken cancellationToken = default)
@@ -354,6 +407,15 @@ public sealed class CategoriesRepository(IDatabaseConnectionFactory db) : ICateg
         return new CategoryDeleteResult(CategoryWriteStatus.Ok);
     }
 
+    private sealed record RenamedRow(
+        long id,
+        Guid? notion_page_id,
+        string descricao,
+        DateOnly data_transacao,
+        string tipo,
+        decimal valor,
+        string banco,
+        string categoria);
     private sealed record SavedCategoryRow(string id, string name, string scope, string kind);
     private sealed record CategoryRow(string name, bool has_income, bool has_expense);
     private sealed record CategorySummaryRow(string name, bool has_income, bool has_expense, decimal total_valor, long qtd);

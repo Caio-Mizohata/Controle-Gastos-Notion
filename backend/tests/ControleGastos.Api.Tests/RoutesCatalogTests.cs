@@ -57,6 +57,9 @@ public sealed class RoutesCatalogTests : IClassFixture<WebApplicationFactory<Pro
             "GET /api/integrations/notion/databases/{id}/properties",
             "GET /api/loans",
             "GET /api/settings",
+            "GET /api/sync/notion/names",
+            "GET /api/sync/notion/outbox",
+            "GET /api/sync/notion/outbox/{jobId:long}",
             "GET /api/transactions",
             "POST /api/auth/login",
             "POST /api/auth/logout",
@@ -67,12 +70,16 @@ public sealed class RoutesCatalogTests : IClassFixture<WebApplicationFactory<Pro
             "POST /api/integrations/notion/databases",
             "POST /api/integrations/notion/test",
             "POST /api/loans",
+            "POST /api/sync/notion/names",
+            "POST /api/sync/notion/outbox/retry",
+            "POST /api/sync/notion/outbox/{jobId:long}/resolve",
             "POST /api/sync/notion/pull",
             "POST /api/transactions",
             "PUT /api/auth/email",
             "PUT /api/categories/{id}",
             "PUT /api/integrations/notion/database",
             "PUT /api/integrations/notion/mapping",
+            "PUT /api/integrations/notion/push",
             "PUT /api/loans/{id}",
             "PUT /api/settings",
             "PUT /api/settings/password",
@@ -99,7 +106,7 @@ public sealed class RoutesCatalogTests : IClassFixture<WebApplicationFactory<Pro
 
         foreach (var (method, pattern) in routes)
         {
-            using var request = new HttpRequestMessage(new HttpMethod(method), pattern.Replace("{id}", "1"));
+            using var request = new HttpRequestMessage(new HttpMethod(method), pattern.Replace("{id}", "1").Replace("{jobId:long}", "1"));
             var response = await client.SendAsync(request);
             Assert.True(
                 response.StatusCode == HttpStatusCode.Unauthorized,

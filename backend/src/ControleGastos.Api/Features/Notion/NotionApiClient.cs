@@ -185,7 +185,8 @@ public sealed class NotionApiClient(IHttpClientFactory httpClientFactory) : INot
                     code is 401 or 403 or 404
                         ? "Base do Notion não encontrada ou sem permissão."
                         : $"O Notion respondeu com erro ({code}) ao ler as colunas da base.",
-                    []);
+                    [],
+                    ErrorStatusCode: code);
             }
 
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);

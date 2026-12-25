@@ -11,7 +11,8 @@ public sealed record NotionIntegrationStatusDto(
     string? DatabaseName = null,
     string? LastSyncAt = null,
     string? StatusMessage = null,
-    NotionColumnMapping? ColumnMapping = null);
+    NotionColumnMapping? ColumnMapping = null,
+    bool PushEnabled = false);
 
 public sealed record UserSettingsDto(
     UserProfileDto Profile,
