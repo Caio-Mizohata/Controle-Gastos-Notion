@@ -202,8 +202,8 @@ O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é dis
 2. Crie e envie a tag correspondente:
 
    ```bash
-   git tag v1.3.0
-   git push origin v1.3.0
+   git tag v1.4.0
+   git push origin v1.4.0
    ```
 
 3. Acompanhe a geração na aba **Actions → Release Desktop**.
@@ -229,7 +229,7 @@ open -a "Controle de Gastos" --env CONTROLE_GASTOS_API_URL=https://sua-api.exemp
 Só há versão `amd64` (64 bits, Intel/AMD). Baixe o `.deb` e, na pasta do download:
 
 ```bash
-sudo apt install ./Controle-de-Gastos-1.3.0-amd64.deb
+sudo apt install ./Controle-de-Gastos-1.4.0-amd64.deb
 ```
 
 O app aparece no menu, em **Escritório**. Ele precisa da API rodando no próprio computador, ou de um endereço HTTPS em `CONTROLE_GASTOS_API_URL`. Para manter a sessão entre aberturas, o chaveiro do sistema precisa estar ativo (no Mint com Cinnamon já vem).
