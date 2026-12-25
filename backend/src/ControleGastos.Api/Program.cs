@@ -31,6 +31,7 @@ builder.Logging.AddJsonConsole(options =>
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DatabaseUnavailableExceptionHandler>();
 builder.Services.AddPersistentDataProtection(builder.Configuration);
 
 builder.Services.AddHttpClient("Notion", client =>

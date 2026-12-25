@@ -40,12 +40,41 @@ public sealed class HealthEndpointsTests : IClassFixture<WebApplicationFactory<P
         Assert.Equal("connected", payload.GetProperty("database").GetString());
     }
 
-    private sealed class FakeDatabaseConnectionFactory : IDatabaseConnectionFactory
+    [Theory]
+    [InlineData("08006", HttpStatusCode.ServiceUnavailable)]
+    [InlineData("57P03", HttpStatusCode.ServiceUnavailable)]
+    [InlineData(null, HttpStatusCode.ServiceUnavailable)]
+    [InlineData("42P01", HttpStatusCode.InternalServerError)]
+    [InlineData("23505", HttpStatusCode.InternalServerError)]
+    public async Task DatabaseFailure_Returns503OnlyWhenTheConnectionFailed(string? sqlState, HttpStatusCode expected)
+    {
+        const string detail = "segredo-interno";
+        NpgsqlException error = sqlState is null
+            ? new NpgsqlException(detail, new System.Net.Sockets.SocketException())
+            : new PostgresException(detail, "ERROR", "ERROR", sqlState);
+        using var client = _factory
+            .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            {
+                services.AddTestSession();
+                services.RemoveAll<IDatabaseConnectionFactory>();
+                services.AddSingleton<IDatabaseConnectionFactory>(new FakeDatabaseConnectionFactory(error));
+            }))
+            .CreateAuthenticatedClient();
+
+        var response = await client.GetAsync("/api/transactions");
+
+        Assert.Equal(expected, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(detail, body);
+        Assert.Equal(expected == HttpStatusCode.ServiceUnavailable, body.Contains("indispon"));
+    }
+
+    private sealed class FakeDatabaseConnectionFactory(Exception? error = null) : IDatabaseConnectionFactory
     {
         public bool IsConfigured => true;
 
         public Task<NpgsqlConnection> OpenConnectionAsync(CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException("Unit tests must not open real PostgreSQL connections.");
+            throw error ?? new NotSupportedException("Unit tests must not open real PostgreSQL connections.");
 
         public Task<DatabaseHealthStatus> CheckHealthAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new DatabaseHealthStatus("connected"));
