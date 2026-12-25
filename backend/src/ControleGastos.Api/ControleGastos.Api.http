@@ -1,11 +1,12 @@
 @ControleGastos.Api_HostAddress = http://localhost:5130
 
+# Só em Development
 GET {{ControleGastos.Api_HostAddress}}/openapi/v1.json
 Accept: application/json
 
 ###
 
-GET {{ControleGastos.Api_HostAddress}}/weatherforecast/
+GET {{ControleGastos.Api_HostAddress}}/api/health
 Accept: application/json
 
 ###

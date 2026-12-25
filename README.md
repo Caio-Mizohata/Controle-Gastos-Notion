@@ -31,7 +31,7 @@ Aplicação de gerenciamento de finanças pessoais (Web e Desktop) com sincroniz
 
 - **Backend:** ASP.NET Core Minimal API (`.NET 11`) + Dapper + Npgsql (`PostgreSQL`)
 - **Frontend:** Angular `22` + Tailwind CSS `4` + spartan/ui + Vitest `5`
-- **Desktop:** Electron `45` + electron-builder (`Windows` NSIS e `macOS` `.dmg`)
+- **Desktop:** Electron `45` + electron-builder (`Windows` NSIS, `macOS` `.dmg` e `Linux` `.deb`)
 - **Integração:** Notion API (importação, envio de transações e mapeamento dinâmico de colunas)
 
 ## Funcionalidades
@@ -47,7 +47,7 @@ Aplicação de gerenciamento de finanças pessoais (Web e Desktop) com sincroniz
 ### Limitações atuais
 
 - **Importação do Notion:** traz apenas páginas ainda não presentes no banco. Edições e exclusões feitas depois no Notion não chegam ao app.
-- **Envio ao Notion:** só transações, desligado por padrão. Empréstimos não são enviados.
+- **Envio ao Notion:** só transações, desligado por padrão. Empréstimos não são enviados. Renomear uma categoria mudando só acentos ou maiúsculas não altera a opção no Notion: renomeie-a também lá.
 - **Transferências entre contas próprias** contam como receita e despesa nos totais e gráficos.
 - **Acesso por conta:** a API exige login, e cada conta vê só os próprios dados. Não exponha a porta `5130` na rede sem HTTPS.
 
@@ -112,12 +112,12 @@ npm install
 Com backend e frontend em execução:
 
 1. Abra o app e clique em **Criar conta** (só aparece com `Auth__AllowRegistration=true`). Depois volte a opção para `false` e reinicie a API.
-1. Acesse **Configurações → Integração com o Notion**.
-2. Cole o token da integração e clique em **Conectar**.
-3. Clique em **Carregar bases**, selecione a base e clique em **Salvar base**.
-4. Revise o **Mapeamento de colunas** sugerido (Descrição, Data, Valor, Tipo, Banco, Categoria e valores de Tipo para receita) e clique em **Salvar mapeamento**.
-5. Clique em **Sincronizar agora**.
-6. Opcional: clique em **Ativar envio** para que as transações do app também sejam gravadas no Notion.
+2. Acesse **Configurações → Integração com o Notion**.
+3. Cole o token da integração e clique em **Conectar**.
+4. Clique em **Carregar bases**, selecione a base e clique em **Salvar base**.
+5. Revise o **Mapeamento de colunas** sugerido (Descrição, Data, Valor, Tipo, Banco, Categoria e valores de Tipo para receita) e clique em **Salvar mapeamento**.
+6. Clique em **Sincronizar agora**.
+7. Opcional: clique em **Ativar envio** para que as transações do app também sejam gravadas no Notion.
 
 ## Atualizando de uma versão anterior
 
@@ -202,8 +202,8 @@ O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é dis
 2. Crie e envie a tag correspondente:
 
    ```bash
-   git tag v1.4.0
-   git push origin v1.4.0
+   git tag v1.4.1
+   git push origin v1.4.1
    ```
 
 3. Acompanhe a geração na aba **Actions → Release Desktop**.
@@ -229,7 +229,7 @@ open -a "Controle de Gastos" --env CONTROLE_GASTOS_API_URL=https://sua-api.exemp
 Só há versão `amd64` (64 bits, Intel/AMD). Baixe o `.deb` e, na pasta do download:
 
 ```bash
-sudo apt install ./Controle-de-Gastos-1.4.0-amd64.deb
+sudo apt install ./Controle-de-Gastos-1.4.1-amd64.deb
 ```
 
 O app aparece no menu, em **Escritório**. Ele precisa da API rodando no próprio computador, ou de um endereço HTTPS em `CONTROLE_GASTOS_API_URL`. Para manter a sessão entre aberturas, o chaveiro do sistema precisa estar ativo (no Mint com Cinnamon já vem).
@@ -244,10 +244,13 @@ dotnet test
 # Frontend
 cd frontend
 npm test
+npm run test:electron
 npm run build
 ```
 
-Os testes não acessam o banco real nem a API do Notion.
+Os testes não acessam o banco real nem a API do Notion. Os que precisam de PostgreSQL são ignorados sem `TEST_POSTGRES`, uma connection string definida como variável de ambiente ou em `backend/.env.test`.
+
+> **Atenção:** esses testes apagam o schema `money_os`. Use um banco separado, com nome terminado em `_teste`.
 
 ## Estrutura do Projeto
 

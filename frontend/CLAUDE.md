@@ -63,7 +63,7 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 Mapa de arquivos em `../CLAUDE.md`.
 
 - **Leitura**: `httpResource` dentro do store (`core/data/*-store.ts`), expondo `computed` com valor padrão quando `!hasValue()`.
-- **Escrita**: método no `ApiClient` + `firstValueFrom` no store, atualizando o recurso com `.set()` (sem refetch). Componentes não usam `HttpClient`.
+- **Escrita**: método no `ApiClient` + `firstValueFrom` no store, atualizando o recurso com `.set()` (sem refetch). Exceção: o id da categoria vem do nome, e categorias não cadastradas só existem enquanto estão em uso; por isso, trocar a categoria de um lançamento ou excluí-lo recarrega as categorias, e renomear uma categoria recarrega os lançamentos. Componentes não usam `HttpClient`.
 - **Erros HTTP**: o `apiErrorInterceptor` já mostra o toast; não duplique no componente.
 - **Sessão**: o token fica em cookie HttpOnly; nunca o guarde em signal ou storage. Todo `httpResource` novo devolve `undefined` sem `Session.authenticated()`, e estado por usuário em store é zerado ao trocar `Session.userId`.
 - **Forms**: Signal Forms (`@angular/forms/signals`). Referência: `shared/transaction-dialog.ts`.
