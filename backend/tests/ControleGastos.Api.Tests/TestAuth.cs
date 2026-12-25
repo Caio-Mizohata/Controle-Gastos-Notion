@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using ControleGastos.Api.Common.Security;
 using ControleGastos.Api.Features.Auth;
+using ControleGastos.Api.Features.Notion;
 using ControleGastos.Api.Features.Settings;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -173,11 +174,31 @@ internal sealed class InMemoryUserSettingsStore(NotionState? notion = null) : IU
         _states[userId] = await LoadAsync(userId, cancellationToken) with { Notion = state };
 }
 
+/// <summary>For tests that never reach the database.</summary>
+internal sealed class FreeUserLock : INotionUserLock
+{
+    public Task<INotionLockHandle?> TryAcquireAsync(Guid userId, TimeSpan wait, CancellationToken cancellationToken = default) =>
+        Task.FromResult<INotionLockHandle?>(new Handle());
+
+    private sealed class Handle : INotionLockHandle
+    {
+        public Task EnsureHeldAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}
+
 internal static class TestEnvironment
 {
-    /// <summary>Every test host writes its encryption keys here, never to the developer's profile.</summary>
+    /// <summary>
+    /// Every test host writes its encryption keys here, never to the developer's profile, and
+    /// leaves the queue alone: tests that need the worker run it themselves.
+    /// </summary>
     [ModuleInitializer]
-    internal static void UseTemporaryKeys() => Environment.SetEnvironmentVariable(
-        "DataProtection__KeysPath",
-        Path.Combine(Path.GetTempPath(), "controle-gastos-tests", "keys"));
+    internal static void Configure()
+    {
+        Environment.SetEnvironmentVariable(
+            "DataProtection__KeysPath",
+            Path.Combine(Path.GetTempPath(), "controle-gastos-tests", "keys"));
+        Environment.SetEnvironmentVariable("Notion__SyncWorkerEnabled", "false");
+    }
 }

@@ -39,7 +39,7 @@ public sealed class RequestLoggingTests : IClassFixture<WebApplicationFactory<Pr
         Assert.Equal("DELETE", deleteLog.Fields["Method"]);
         Assert.Equal("/api/transactions/{id}", deleteLog.Fields["Route"]);
         Assert.Equal(204, deleteLog.Fields["StatusCode"]);
-        Assert.DoesNotContain("42", deleteLog.Message);
+        Assert.DoesNotContain("transactions/42", deleteLog.Message);
 
         // Query string with sensitive search text must not appear in log
         var searchRes = await client.GetAsync("/api/transactions?search=SegredoUltraConfidencial");

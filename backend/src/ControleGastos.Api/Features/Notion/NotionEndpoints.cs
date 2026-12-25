@@ -23,6 +23,9 @@ public static class NotionEndpoints
             NotionTokenRequest request,
             INotionApiClient notionClient,
             IUserSettingsStore store,
+            INotionOutboxRepository outbox,
+            NotionOutboxSignal signal,
+            NotionSchemaCache schemaCache,
             ClaimsPrincipal user,
             ISecretProtector protector,
             CancellationToken ct) =>
@@ -46,6 +49,15 @@ public static class NotionEndpoints
                 },
                 ct);
 
+            // A new token replaces one that Notion may have refused.
+            if (current.PushEnabled)
+            {
+                await outbox.ResumeAsync(user.GetRequiredUserId(), ct);
+                signal.Notify();
+            }
+
+            schemaCache.Invalidate(user.GetRequiredUserId(), current.DatabaseId);
+
             var workspace = check.WorkspaceName ?? "Notion";
             return Results.Ok(new NotionConnectionResponse(
                 Ok: true,
@@ -57,6 +69,7 @@ public static class NotionEndpoints
 
         api.MapDelete("/integrations/notion", async (
             IUserSettingsStore store,
+            INotionOutboxRepository outbox,
             ClaimsPrincipal user,
             CancellationToken ct) =>
         {
@@ -64,6 +77,7 @@ public static class NotionEndpoints
                 user.GetRequiredUserId(),
                 new NotionState(),
                 ct);
+            await outbox.PauseAsync(user.GetRequiredUserId(), ct);
 
             return Results.Ok(new NotionConnectionResponse(
                 Ok: true,
@@ -98,6 +112,8 @@ public static class NotionEndpoints
         api.MapPut("/integrations/notion/database", async (
             SelectNotionDatabaseRequest request,
             IUserSettingsStore store,
+            INotionOutboxRepository outbox,
+            NotionSchemaCache schemaCache,
             ClaimsPrincipal user,
             CancellationToken ct) =>
         {
@@ -120,16 +136,29 @@ public static class NotionEndpoints
                         ? current.DatabaseName
                         : request.DatabaseName.Trim(),
                     ColumnMapping = changedDatabase ? null : current.ColumnMapping,
+
+                    // Sending needs a mapping, and the new database has none yet.
+                    PushEnabled = !changedDatabase && current.PushEnabled,
                 },
                 ct);
+
+            if (changedDatabase)
+            {
+                await outbox.PauseAsync(user.GetRequiredUserId(), ct);
+                await outbox.MoveToDatabaseAsync(user.GetRequiredUserId(), normalizedId, ct);
+                schemaCache.Invalidate(user.GetRequiredUserId(), normalizedId);
+            }
 
             return Results.Ok(new
             {
                 databaseId = normalizedId,
                 databaseName = request.DatabaseName?.Trim(),
                 mappingCleared = changedDatabase,
+                pushDisabled = changedDatabase && current.PushEnabled,
                 message = changedDatabase
-                    ? "Base do Notion atualizada. Confira o mapeamento de colunas."
+                    ? current.PushEnabled
+                        ? "Base do Notion atualizada. Salve o mapeamento de colunas e ative o envio novamente."
+                        : "Base do Notion atualizada. Confira o mapeamento de colunas."
                     : "Base do Notion mantida.",
             });
         })
@@ -169,6 +198,7 @@ public static class NotionEndpoints
         api.MapPut("/integrations/notion/mapping", async (
             NotionColumnMapping request,
             IUserSettingsStore store,
+            NotionSchemaCache schemaCache,
             ClaimsPrincipal user,
             CancellationToken ct) =>
         {
@@ -197,6 +227,7 @@ public static class NotionEndpoints
 
             var current = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
             await store.SaveNotionAsync(user.GetRequiredUserId(), current with { ColumnMapping = normalizedMapping }, ct);
+            schemaCache.Invalidate(user.GetRequiredUserId(), current.DatabaseId);
 
             return Results.Ok(new
             {
@@ -239,6 +270,8 @@ public static class NotionEndpoints
             });
         })
         .WithName("PullNotionSync");
+
+        api.MapNotionOutboxEndpoints();
 
         return api;
     }

@@ -1,7 +1,14 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Session } from '../core/auth/session';
-import { AuthUser, Category, Loan, Transaction, UserSettings } from '../core/models';
+import {
+  AuthUser,
+  Category,
+  Loan,
+  NotionOutboxSummary,
+  Transaction,
+  UserSettings,
+} from '../core/models';
 
 export const TEST_REFERENCE_DATE = '2026-12-21';
 
@@ -141,6 +148,14 @@ export const TEST_SETTINGS: UserSettings = {
   notion: { connected: false },
 };
 
+export const TEST_OUTBOX: NotionOutboxSummary = {
+  pending: 0,
+  paused: 0,
+  failed: 0,
+  conflicts: 0,
+  items: [],
+};
+
 export const TEST_USER: AuthUser = {
   id: 'user-1',
   name: 'Usuário Teste',
@@ -159,10 +174,14 @@ export function flushInitialApiRequests(
     categories?: Category[];
     transactions?: Transaction[];
     loans?: Loan[];
+    outbox?: NotionOutboxSummary;
   } = {},
 ): void {
   for (const req of httpMock.match('/api/settings')) {
     req.flush(overrides.settings ?? TEST_SETTINGS);
+  }
+  for (const req of httpMock.match((r) => r.url === '/api/sync/notion/outbox')) {
+    req.flush(overrides.outbox ?? TEST_OUTBOX);
   }
   for (const req of httpMock.match('/api/categories')) {
     req.flush(overrides.categories ?? TEST_CATEGORIES);

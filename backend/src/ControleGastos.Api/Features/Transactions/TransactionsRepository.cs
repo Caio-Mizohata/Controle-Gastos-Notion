@@ -1,6 +1,8 @@
 using System.Globalization;
 using Dapper;
 using ControleGastos.Api.Common.Data;
+using ControleGastos.Api.Features.Notion;
+using Npgsql;
 
 namespace ControleGastos.Api.Features.Transactions;
 
@@ -25,7 +27,10 @@ public interface ITransactionsRepository
     Task<bool> DeleteAsync(Guid userId, long id, CancellationToken cancellationToken = default);
 }
 
-public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITransactionsRepository
+public sealed class TransactionsRepository(
+    IDatabaseConnectionFactory db,
+    INotionOutboxRepository outbox,
+    NotionOutboxSignal signal) : ITransactionsRepository
 {
     public async Task<IReadOnlyList<TransactionDto>> ListAsync(
         Guid userId,
@@ -122,10 +127,8 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
         CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
-
-        var dbTipo = command.Type == "income" ? "Receita" : "Despesa";
-        var valor = command.AmountCents / 100m;
-        var dbCategoria = ToDbCategoryName(command.CategoryName);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken);
+        var data = ToData(command);
 
         const string sql = """
             INSERT INTO money_os.ccn_transacoes
@@ -148,15 +151,22 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
                 new
                 {
                     UserId = userId,
-                    DataTransacao = command.Date.ToDateTime(TimeOnly.MinValue),
-                    Descricao = command.Title,
-                    Tipo = dbTipo,
-                    Valor = valor,
-                    Banco = command.Bank,
-                    Categoria = dbCategoria,
+                    DataTransacao = data.Data.ToDateTime(TimeOnly.MinValue),
+                    data.Descricao,
+                    data.Tipo,
+                    data.Valor,
+                    data.Banco,
+                    data.Categoria,
                 },
+                tx,
                 cancellationToken: cancellationToken));
 
+        await CommitAndNotifyAsync(
+            conn,
+            tx,
+            userId,
+            new NotionChange(row.id, null, NotionJobOperation.Create, data, []),
+            cancellationToken);
         return MapRow(row);
     }
 
@@ -167,10 +177,16 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
         CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken);
 
-        var dbTipo = command.Type == "income" ? "Receita" : "Despesa";
-        var valor = command.AmountCents / 100m;
-        var dbCategoria = ToDbCategoryName(command.CategoryName);
+        // RETURNING would give the new values, and the queue needs the previous ones.
+        var before = await LockRowAsync(conn, tx, userId, id, cancellationToken);
+        if (before is null)
+        {
+            return null;
+        }
+
+        var data = ToData(command);
 
         const string sql = """
             UPDATE money_os.ccn_transacoes
@@ -193,35 +209,98 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
                 valor
             """;
 
-        var row = await conn.QuerySingleOrDefaultAsync<TransactionRow>(
+        var row = await conn.QuerySingleAsync<TransactionRow>(
             new CommandDefinition(
                 sql,
                 new
                 {
                     Id = id,
                     UserId = userId,
-                    DataTransacao = command.Date.ToDateTime(TimeOnly.MinValue),
-                    Descricao = command.Title,
-                    Tipo = dbTipo,
-                    Valor = valor,
-                    Banco = command.Bank,
-                    Categoria = dbCategoria,
+                    DataTransacao = data.Data.ToDateTime(TimeOnly.MinValue),
+                    data.Descricao,
+                    data.Tipo,
+                    data.Valor,
+                    data.Banco,
+                    data.Categoria,
                 },
+                tx,
                 cancellationToken: cancellationToken));
 
-        return row is null ? null : MapRow(row);
+        var previous = before.ToData();
+        await CommitAndNotifyAsync(
+            conn,
+            tx,
+            userId,
+            new NotionChange(
+                id, before.notion_page_id, NotionJobOperation.Update, previous, data.DiffFrom(previous)),
+            cancellationToken);
+        return MapRow(row);
     }
 
     public async Task<bool> DeleteAsync(Guid userId, long id, CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken);
+
+        var before = await LockRowAsync(conn, tx, userId, id, cancellationToken);
+        if (before is null)
+        {
+            return false;
+        }
 
         const string sql = "DELETE FROM money_os.ccn_transacoes WHERE id = @Id AND user_id = @UserId";
-        var affected = await conn.ExecuteAsync(
-            new CommandDefinition(sql, new { Id = id, UserId = userId }, cancellationToken: cancellationToken));
+        await conn.ExecuteAsync(
+            new CommandDefinition(sql, new { Id = id, UserId = userId }, tx, cancellationToken: cancellationToken));
 
-        return affected > 0;
+        await CommitAndNotifyAsync(
+            conn,
+            tx,
+            userId,
+            new NotionChange(id, before.notion_page_id, NotionJobOperation.Delete, before.ToData(), []),
+            cancellationToken);
+        return true;
     }
+
+    private static Task<LockedRow?> LockRowAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        Guid userId,
+        long id,
+        CancellationToken cancellationToken) =>
+        conn.QuerySingleOrDefaultAsync<LockedRow>(new CommandDefinition(
+            """
+            SELECT descricao, data_transacao, tipo, valor, banco, categoria, notion_page_id
+            FROM money_os.ccn_transacoes
+            WHERE id = @Id AND user_id = @UserId
+            FOR UPDATE
+            """,
+            new { Id = id, UserId = userId },
+            tx,
+            cancellationToken: cancellationToken));
+
+    /// <summary>The edit and its job are saved together or not at all.</summary>
+    private async Task CommitAndNotifyAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        Guid userId,
+        NotionChange change,
+        CancellationToken cancellationToken)
+    {
+        var queued = await outbox.EnqueueAsync(conn, tx, userId, [change], cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        if (queued)
+        {
+            signal.Notify();
+        }
+    }
+
+    private static NotionTransactionData ToData(TransactionWriteCommand command) => new(
+        command.Title,
+        command.Date,
+        command.Type == "income" ? "Receita" : "Despesa",
+        command.AmountCents / 100m,
+        command.Bank,
+        ToDbCategoryName(command.CategoryName));
 
     private static string ToDbCategoryName(string categoryName) =>
         string.Equals(categoryName.Trim(), "Transferência", StringComparison.OrdinalIgnoreCase)
@@ -249,4 +328,17 @@ public sealed class TransactionsRepository(IDatabaseConnectionFactory db) : ITra
         string banco,
         DateOnly data_transacao,
         decimal valor);
+
+    private sealed record LockedRow(
+        string descricao,
+        DateOnly data_transacao,
+        string tipo,
+        decimal valor,
+        string banco,
+        string categoria,
+        Guid? notion_page_id)
+    {
+        public NotionTransactionData ToData() =>
+            new(descricao, data_transacao, tipo, Math.Abs(valor), banco, categoria);
+    }
 }

@@ -5,5 +5,6 @@ export * from './insights';
 export * from './insights-store';
 export * from './loans-store';
 export * from './notion-integration';
+export * from './notion-outbox-store';
 export * from './settings-store';
 export * from './transactions-store';

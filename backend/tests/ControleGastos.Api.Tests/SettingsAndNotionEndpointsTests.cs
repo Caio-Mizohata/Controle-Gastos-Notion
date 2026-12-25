@@ -133,7 +133,7 @@ public sealed class SettingsAndNotionEndpointsTests : IClassFixture<WebApplicati
     [Fact]
     public async Task PullTransactions_WithoutDatabaseId_FailsBeforeTouchingNotionOrDatabase()
     {
-        var service = new NotionSyncService(null!, new ConfiguredDbFactory(), new InMemoryUserSettingsStore());
+        var service = new NotionSyncService(null!, new ConfiguredDbFactory(), new InMemoryUserSettingsStore(), new FreeUserLock());
 
         var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_teste");
 

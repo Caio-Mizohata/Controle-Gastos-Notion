@@ -9,8 +9,11 @@ import {
   CreateTransactionInput,
   Loan,
   LoginInput,
+  NotionChoice,
   NotionColumnMapping,
   NotionDatabaseSummary,
+  NotionNameDifference,
+  NotionOutboxComparison,
   NotionPropertyInfo,
   RegisterInput,
   Transaction,
@@ -221,5 +224,49 @@ export class ApiClient {
 
   pullNotionSync(): Observable<{ message: string }> {
     return this._http.post<{ message: string }>(`${this._baseUrl}/sync/notion/pull`, {});
+  }
+
+  setNotionPush(enabled: boolean): Observable<{ enabled: boolean; message: string }> {
+    return this._http.put<{ enabled: boolean; message: string }>(
+      `${this._baseUrl}/integrations/notion/push`,
+      { enabled },
+    );
+  }
+
+  compareNotionOutboxJob(jobId: number): Observable<NotionOutboxComparison> {
+    return this._http.get<NotionOutboxComparison>(`${this._baseUrl}/sync/notion/outbox/${jobId}`);
+  }
+
+  retryNotionOutbox(): Observable<{ message: string }> {
+    return this._http.post<{ message: string }>(`${this._baseUrl}/sync/notion/outbox/retry`, {});
+  }
+
+  resolveNotionConflict(jobId: number, choice: NotionChoice): Observable<{ message: string }> {
+    return this._http.post<{ message: string }>(
+      `${this._baseUrl}/sync/notion/outbox/${jobId}/resolve`,
+      { choice },
+    );
+  }
+
+  queueNotionIcons(): Observable<{ message: string }> {
+    return this._http.post<{ message: string }>(`${this._baseUrl}/sync/notion/icons`, {});
+  }
+
+  getNotionNameDifferences(): Observable<NotionNameDifference[]> {
+    return this._http.get<NotionNameDifference[]>(`${this._baseUrl}/sync/notion/names`);
+  }
+
+  applyNotionNames(
+    choice: NotionChoice,
+    items: readonly NotionNameDifference[],
+  ): Observable<{ message: string }> {
+    return this._http.post<{ message: string }>(`${this._baseUrl}/sync/notion/names`, {
+      choice,
+      items: items.map(({ transactionId, appTitle, notionTitle }) => ({
+        transactionId,
+        appTitle,
+        notionTitle,
+      })),
+    });
   }
 }

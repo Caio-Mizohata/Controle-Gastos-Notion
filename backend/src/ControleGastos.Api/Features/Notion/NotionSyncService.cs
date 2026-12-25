@@ -1,6 +1,7 @@
 using Dapper;
 using ControleGastos.Api.Common.Data;
 using ControleGastos.Api.Features.Settings;
+using Npgsql;
 
 namespace ControleGastos.Api.Features.Notion;
 
@@ -15,7 +16,8 @@ public interface INotionSyncService
 public sealed class NotionSyncService(
     IHttpClientFactory httpClientFactory,
     IDatabaseConnectionFactory db,
-    IUserSettingsStore settingsStore) : INotionSyncService
+    IUserSettingsStore settingsStore,
+    INotionUserLock userLock) : INotionSyncService
 {
     public async Task<NotionPullResult> PullTransactionsAsync(
         Guid userId,
@@ -35,6 +37,15 @@ public sealed class NotionSyncService(
                 "Selecione uma base do Notion em Configurações antes de sincronizar.");
         }
 
+        // Taken before reading Notion, so no page is created or deleted between the read and the insert.
+        await using var handle = await userLock.TryAcquireAsync(
+            userId, NotionOutboxService.LockWait, cancellationToken);
+        if (handle is null)
+        {
+            return new NotionPullResult(
+                false, "Já há uma sincronização em andamento. Tente novamente em instantes.");
+        }
+
         var client = httpClientFactory.CreateClient("Notion");
         var (ok, errorMessage, pages) = await NotionDatabaseReader.FetchAllDatabasePagesAsync(
             client,
@@ -49,12 +60,8 @@ public sealed class NotionSyncService(
 
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
 
-        var existingIds = (await conn.QueryAsync<Guid>(
-            new CommandDefinition(
-                "SELECT notion_page_id FROM money_os.ccn_transacoes WHERE user_id = @UserId AND notion_page_id IS NOT NULL",
-                new { UserId = userId },
-                cancellationToken: cancellationToken)))
-            .ToHashSet();
+        var knownPages = await NotionOutboxRepository.ReadKnownPagesAsync(conn, userId, cancellationToken);
+        var uncertainCreates = await NotionOutboxRepository.ReadUncertainCreatesAsync(conn, userId, cancellationToken);
 
         var inserted = 0;
         var ignoredExisting = 0;
@@ -62,16 +69,10 @@ public sealed class NotionSyncService(
 
         await using var tx = await conn.BeginTransactionAsync(cancellationToken);
 
-        const string insertSql = """
-            INSERT INTO money_os.ccn_transacoes
-                (user_id, notion_page_id, data_transacao, descricao, tipo, valor, banco, categoria, origem, notion_created_at, notion_last_edited_at, synced_at, created_at)
-            VALUES
-                (@UserId, @NotionPageId, @DataTransacao, @Descricao, @Tipo, @Valor, @Banco, @Categoria, 'notion', @NotionCreatedAt, @NotionLastEditedAt, NOW(), NOW())
-            """;
-
         foreach (var page in pages)
         {
-            if (existingIds.Contains(page.NotionPageId))
+            // A page that may come from an unconfirmed creation is left for the worker to link.
+            if (knownPages.Contains(page.NotionPageId) || uncertainCreates.Any(create => create.MayBe(page)))
             {
                 ignoredExisting++;
                 continue;
@@ -83,31 +84,8 @@ public sealed class NotionSyncService(
                 continue;
             }
 
-            var isIncome = DomainMappers.NormalizeTransactionType(page.Tipo) == "income";
-            var dbTipo = isIncome ? "Receita" : "Despesa";
-            var valorAbs = Math.Abs(page.Valor);
-
-            await conn.ExecuteAsync(
-                new CommandDefinition(
-                    insertSql,
-                    new
-                    {
-                        UserId = userId,
-                        page.NotionPageId,
-                        DataTransacao = page.DataTransacao.Value.ToDateTime(TimeOnly.MinValue),
-                        Descricao = page.Descricao.Trim(),
-                        Tipo = dbTipo,
-                        Valor = valorAbs,
-                        Banco = string.IsNullOrWhiteSpace(page.Banco) ? "Não informado" : page.Banco.Trim(),
-                        Categoria = string.IsNullOrWhiteSpace(page.Categoria) ? "Sem categoria" : page.Categoria.Trim(),
-                        page.NotionCreatedAt,
-                        page.NotionLastEditedAt,
-                    },
-                    transaction: tx,
-                    cancellationToken: cancellationToken));
-
-            existingIds.Add(page.NotionPageId);
-            inserted++;
+            inserted += await InsertPageAsync(conn, tx, userId, page, cancellationToken);
+            knownPages.Add(page.NotionPageId);
         }
 
         const string logSql = """
@@ -144,4 +122,35 @@ public sealed class NotionSyncService(
             IgnoredExisting: ignoredExisting,
             SkippedInvalid: skippedInvalid);
     }
+
+    /// <summary>Inserts a valid page as a transaction. Returns 0 if it is already linked to one.</summary>
+    internal static Task<int> InsertPageAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid userId,
+        ParsedNotionTransaction page,
+        CancellationToken cancellationToken) =>
+        connection.ExecuteAsync(new CommandDefinition(
+            """
+            INSERT INTO money_os.ccn_transacoes
+                (user_id, notion_page_id, data_transacao, descricao, tipo, valor, banco, categoria, origem, notion_created_at, notion_last_edited_at, synced_at, created_at)
+            VALUES
+                (@UserId, @NotionPageId, @DataTransacao, @Descricao, @Tipo, @Valor, @Banco, @Categoria, 'notion', @NotionCreatedAt, @NotionLastEditedAt, NOW(), NOW())
+            ON CONFLICT (user_id, notion_page_id) WHERE notion_page_id IS NOT NULL DO NOTHING
+            """,
+            new
+            {
+                UserId = userId,
+                page.NotionPageId,
+                DataTransacao = page.DataTransacao!.Value.ToDateTime(TimeOnly.MinValue),
+                Descricao = page.Descricao.Trim(),
+                Tipo = DomainMappers.NormalizeTransactionType(page.Tipo) == "income" ? "Receita" : "Despesa",
+                Valor = Math.Abs(page.Valor),
+                Banco = string.IsNullOrWhiteSpace(page.Banco) ? "Não informado" : page.Banco.Trim(),
+                Categoria = string.IsNullOrWhiteSpace(page.Categoria) ? "Sem categoria" : page.Categoria.Trim(),
+                page.NotionCreatedAt,
+                page.NotionLastEditedAt,
+            },
+            transaction,
+            cancellationToken: cancellationToken));
 }

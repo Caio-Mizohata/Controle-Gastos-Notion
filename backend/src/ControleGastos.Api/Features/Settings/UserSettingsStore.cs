@@ -10,7 +10,8 @@ public sealed record NotionState(
     string? WorkspaceName = null,
     string? DatabaseId = null,
     string? DatabaseName = null,
-    NotionColumnMapping? ColumnMapping = null);
+    NotionColumnMapping? ColumnMapping = null,
+    bool PushEnabled = false);
 
 public sealed record UserSettingsState(
     string Name,
@@ -47,7 +48,8 @@ public sealed class UserSettingsStore(IDatabaseConnectionFactory db) : IUserSett
                 notion_workspace_name,
                 notion_database_id,
                 notion_database_name,
-                notion_column_mapping::text AS notion_column_mapping
+                notion_column_mapping::text AS notion_column_mapping,
+                notion_push_enabled
             FROM money_os.usuarios
             WHERE id = @UserId
             """;
@@ -70,7 +72,8 @@ public sealed class UserSettingsStore(IDatabaseConnectionFactory db) : IUserSett
                 row.notion_database_name,
                 row.notion_column_mapping is null
                     ? null
-                    : JsonSerializer.Deserialize<NotionColumnMapping>(row.notion_column_mapping, JsonOptions)));
+                    : JsonSerializer.Deserialize<NotionColumnMapping>(row.notion_column_mapping, JsonOptions),
+                row.notion_push_enabled));
     }
 
     public async Task SaveProfileAsync(
@@ -98,7 +101,8 @@ public sealed class UserSettingsStore(IDatabaseConnectionFactory db) : IUserSett
                 notion_workspace_name = @WorkspaceName,
                 notion_database_id = @DatabaseId,
                 notion_database_name = @DatabaseName,
-                notion_column_mapping = @ColumnMapping::jsonb
+                notion_column_mapping = @ColumnMapping::jsonb,
+                notion_push_enabled = @PushEnabled
             WHERE id = @UserId
             """;
 
@@ -115,6 +119,7 @@ public sealed class UserSettingsStore(IDatabaseConnectionFactory db) : IUserSett
                 ColumnMapping = notion.ColumnMapping is null
                     ? null
                     : JsonSerializer.Serialize(notion.ColumnMapping, JsonOptions),
+                notion.PushEnabled,
             },
             cancellationToken: cancellationToken));
     }
@@ -128,5 +133,6 @@ public sealed class UserSettingsStore(IDatabaseConnectionFactory db) : IUserSett
         string? notion_workspace_name,
         string? notion_database_id,
         string? notion_database_name,
-        string? notion_column_mapping);
+        string? notion_column_mapping,
+        bool notion_push_enabled);
 }

@@ -1,0 +1,300 @@
+<div class="flex flex-col gap-4 rounded-lg border border-border p-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="max-w-prose">
+      <h3 class="text-sm font-semibold">
+        Envio ao Notion: {{ store.enabled() ? 'ativado' : 'desativado' }}
+      </h3>
+      <p class="text-xs text-muted-foreground">
+        Com o envio ativado, criar, editar ou excluir uma transação no app também modifica a sua base
+        do Notion. Páginas excluídas vão para a lixeira do Notion. Alterações feitas com o envio
+        desativado não são enviadas depois.
+      </p>
+      @if (!store.available()) {
+        <p class="pt-1 text-xs">Escolha a base e salve o mapeamento de colunas para ativar.</p>
+      }
+    </div>
+    <button
+      type="button"
+      hlmBtn
+      size="sm"
+      [variant]="store.enabled() ? 'outline' : 'default'"
+      [disabled]="busy() || (!store.available() && !store.enabled())"
+      (click)="toggle()"
+    >
+      {{ store.enabled() ? 'Desativar envio' : 'Ativar envio' }}
+    </button>
+  </div>
+
+  @if (store.available()) {
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+      @if (store.error()) {
+        <p class="text-sm">Não foi possível ler a fila de envio.</p>
+      } @else {
+        <div class="flex flex-col gap-1">
+          <dl class="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
+            <div class="flex gap-1">
+              <dt class="text-muted-foreground">Pendentes:</dt>
+              <dd>{{ store.summary().pending }}</dd>
+            </div>
+            <div class="flex gap-1">
+              <dt class="text-muted-foreground">Pausados:</dt>
+              <dd>{{ store.summary().paused }}</dd>
+            </div>
+            <div class="flex gap-1">
+              <dt class="text-muted-foreground">Falhas:</dt>
+              <dd>{{ store.summary().failed }}</dd>
+            </div>
+            <div class="flex gap-1">
+              <dt class="text-muted-foreground">Conflitos:</dt>
+              <dd>{{ store.summary().conflicts }}</dd>
+            </div>
+          </dl>
+          @if (lastSentAt(); as sentAt) {
+            <p class="text-xs text-muted-foreground">Último envio: {{ sentAt }}</p>
+          }
+        </div>
+      }
+
+      <div class="flex flex-wrap items-center gap-2">
+        @if (store.enabled() && store.summary().failed + store.summary().paused > 0) {
+          <button type="button" hlmBtn size="sm" [disabled]="busy()" (click)="retry()">
+            Tentar novamente
+          </button>
+        }
+        <button
+          type="button"
+          hlmBtn
+          variant="outline"
+          size="sm"
+          [disabled]="store.loading()"
+          (click)="store.reload()"
+        >
+          @if (store.loading()) {
+            <hlm-spinner />
+          }
+          <span>Atualizar fila</span>
+        </button>
+      </div>
+    </div>
+
+    @if (store.summary().items.length > 0) {
+      <ul class="flex flex-col gap-2" aria-label="Conflitos e falhas do envio">
+        @for (item of store.summary().items; track item.jobId) {
+          <li class="flex flex-col gap-3 rounded-lg border border-border p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-sm">
+                <p class="font-medium">{{ item.title || 'Transação sem nome' }}</p>
+                <p class="text-xs text-muted-foreground">
+                  {{ operationLabels[item.operation] }} ·
+                  {{ item.status === 'conflict' ? 'Conflito' : 'Falha' }}
+                  @if (item.error) {
+                    · {{ item.error }}
+                  }
+                </p>
+              </div>
+              @if (item.status === 'conflict') {
+                <button
+                  type="button"
+                  hlmBtn
+                  variant="outline"
+                  size="sm"
+                  [disabled]="busy()"
+                  [attr.aria-expanded]="comparison()?.jobId === item.jobId"
+                  [attr.aria-label]="'Comparar ' + (item.title || 'transação')"
+                  (click)="compare(item)"
+                >
+                  {{ comparison()?.jobId === item.jobId ? 'Fechar' : 'Comparar' }}
+                </button>
+              }
+            </div>
+
+            @if (comparison(); as result) {
+              @if (result.jobId === item.jobId) {
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  @for (
+                    side of [
+                      { label: item.operation === 'delete' ? 'No app (excluída)' : 'No app', data: result.app },
+                      { label: 'No Notion', data: result.notion },
+                    ];
+                    track side.label
+                  ) {
+                    <div class="rounded-lg bg-secondary/50 p-3 text-sm">
+                      <h4 class="pb-1 text-xs font-semibold">{{ side.label }}</h4>
+                      @if (side.data; as data) {
+                        <p>{{ data.title }}</p>
+                        <p class="font-medium tabular-nums">{{ data.amountCents | currencyCents }}</p>
+                        <p class="text-xs text-muted-foreground">
+                          @if (data.date) {
+                            {{ data.date | isoDate }}
+                          }
+                          @if (data.category) {
+                            · {{ data.category }}
+                          }
+                          @if (data.bank) {
+                            · {{ data.bank }}
+                          }
+                        </p>
+                      } @else {
+                        <p class="text-xs text-muted-foreground">
+                          {{ result.error || 'Dados indisponíveis.' }}
+                        </p>
+                      }
+                    </div>
+                  }
+                </div>
+                <p class="text-xs text-muted-foreground">
+                  @if (item.operation === 'delete') {
+                    Manter o app move a página para a lixeira do Notion. Manter o Notion traz a
+                    transação de volta ao app.
+                  } @else {
+                    Manter o app envia o valor e os campos que você editou. Manter o Notion substitui
+                    os dados da transação no app.
+                  }
+                </p>
+                <div class="flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    hlmBtn
+                    variant="outline"
+                    size="sm"
+                    [disabled]="busy() || !result.notion"
+                    (click)="resolve(item.jobId, 'notion_wins')"
+                  >
+                    Manter o Notion
+                  </button>
+                  <button
+                    type="button"
+                    hlmBtn
+                    size="sm"
+                    [disabled]="busy()"
+                    (click)="resolve(item.jobId, 'postgres_wins')"
+                  >
+                    Manter o app
+                  </button>
+                </div>
+              }
+            }
+          </li>
+        }
+      </ul>
+      @if (store.hasMore()) {
+        <button
+          type="button"
+          hlmBtn
+          variant="ghost"
+          size="sm"
+          class="self-center"
+          (click)="store.showMore()"
+        >
+          Mostrar mais
+        </button>
+      }
+    }
+
+    <div class="flex flex-col gap-3 border-t border-border pt-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-semibold">Nomes diferentes</h3>
+          <p class="text-xs text-muted-foreground">
+            Lista transações com o mesmo valor e nomes diferentes no app e no Notion. Nada muda sem a
+            sua confirmação.
+          </p>
+        </div>
+        <button
+          type="button"
+          hlmBtn
+          variant="outline"
+          size="sm"
+          [disabled]="busy()"
+          (click)="compareNames()"
+        >
+          @if (busy()) {
+            <hlm-spinner />
+          }
+          <span>Comparar nomes</span>
+        </button>
+      </div>
+
+      @if (names(); as items) {
+        @if (items.length === 0) {
+          <p class="text-sm text-muted-foreground" role="status">Nenhuma diferença encontrada.</p>
+        } @else {
+          <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" [checked]="allNamesSelected()" (change)="toggleAllNames()" />
+            Selecionar todos ({{ items.length }})
+          </label>
+          <ul class="flex max-h-80 flex-col gap-1 overflow-y-auto" aria-label="Nomes diferentes">
+            @for (item of items; track item.transactionId) {
+              <li>
+                <label class="flex items-start gap-2 rounded-lg border border-border p-2 text-sm">
+                  <input
+                    type="checkbox"
+                    class="mt-1"
+                    [checked]="selectedNames().has(item.transactionId)"
+                    (change)="toggleName(item.transactionId)"
+                  />
+                  <span class="flex flex-col">
+                    <span><span class="text-muted-foreground">App:</span> {{ item.appTitle }}</span>
+                    <span
+                      ><span class="text-muted-foreground">Notion:</span> {{ item.notionTitle }}</span
+                    >
+                    <span class="text-xs text-muted-foreground tabular-nums">
+                      {{ item.date | isoDate }} · {{ item.amountCents | currencyCents }}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            }
+          </ul>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            @if (!store.enabled()) {
+              <p class="text-xs text-muted-foreground">Ative o envio para usar os nomes do app.</p>
+            }
+            <button
+              type="button"
+              hlmBtn
+              variant="outline"
+              size="sm"
+              [disabled]="busy() || selectedNames().size === 0"
+              (click)="applyNames('notion_wins')"
+            >
+              Usar nomes do Notion
+            </button>
+            <button
+              type="button"
+              hlmBtn
+              size="sm"
+              [disabled]="busy() || selectedNames().size === 0 || !store.enabled()"
+              (click)="applyNames('postgres_wins')"
+            >
+              Usar nomes do app
+            </button>
+          </div>
+        }
+      }
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+      <div class="max-w-prose">
+        <h3 class="text-sm font-semibold">Ícones das páginas</h3>
+        <p class="text-xs text-muted-foreground">
+          Coloca a seta vermelha nas despesas e a verde nas receitas que já estão no Notion. Páginas
+          com outro ícone não mudam.
+          @if (!store.enabled()) {
+            Ative o envio para usar.
+          }
+        </p>
+      </div>
+      <button
+        type="button"
+        hlmBtn
+        variant="outline"
+        size="sm"
+        [disabled]="busy() || !store.enabled()"
+        (click)="queueIcons()"
+      >
+        Aplicar ícones
+      </button>
+    </div>
+  }
+</div>

@@ -31,6 +31,8 @@ builder.Logging.AddJsonConsole(options =>
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<DatabaseUnavailableExceptionHandler>();
+builder.Services.AddMemoryCache();
 builder.Services.AddPersistentDataProtection(builder.Configuration);
 
 builder.Services.AddHttpClient("Notion", client =>
@@ -64,6 +66,18 @@ builder.Services.AddScoped<IAuthRepository, AuthRepository>();
 builder.Services.AddScoped<SessionManager>();
 builder.Services.AddScoped<INotionApiClient, NotionApiClient>();
 builder.Services.AddScoped<INotionSyncService, NotionSyncService>();
+builder.Services.AddScoped<INotionPageWriter, NotionPageWriter>();
+builder.Services.AddScoped<INotionOutboxRepository, NotionOutboxRepository>();
+builder.Services.AddScoped<INotionOutboxService, NotionOutboxService>();
+builder.Services.AddScoped<NotionOutboxProcessor>();
+builder.Services.AddSingleton<INotionUserLock, NotionUserLock>();
+builder.Services.AddSingleton<NotionOutboxSignal>();
+builder.Services.AddSingleton<NotionSchemaCache>();
+if (builder.Configuration.GetValue("Notion:SyncWorkerEnabled", true))
+{
+    builder.Services.AddHostedService<NotionSyncWorker>();
+}
+
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<ITransactionsRepository, TransactionsRepository>();
 builder.Services.AddScoped<ICategoriesRepository, CategoriesRepository>();

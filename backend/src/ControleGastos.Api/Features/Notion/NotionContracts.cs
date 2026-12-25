@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ControleGastos.Api.Features.Notion;
 
 public sealed record NotionTokenRequest(string Token);
@@ -40,7 +42,8 @@ public sealed record NotionDatabasePropertiesResponse(
     bool Ok,
     string Message,
     IReadOnlyList<NotionPropertyInfo> Properties,
-    NotionColumnMapping? SuggestedMapping = null);
+    NotionColumnMapping? SuggestedMapping = null,
+    [property: JsonIgnore] int? ErrorStatusCode = null);
 
 public sealed record NotionPullResult(
     bool Ok,
@@ -60,3 +63,58 @@ public sealed record ParsedNotionTransaction(
     string Categoria,
     DateTimeOffset? NotionCreatedAt,
     DateTimeOffset? NotionLastEditedAt);
+
+public sealed record NotionPushRequest(bool Enabled);
+
+/// <summary>A conflict or failure waiting for the user.</summary>
+public sealed record NotionOutboxItem(
+    long JobId,
+    string Operation,
+    string Status,
+    string? Title,
+    string? Error,
+    string UpdatedAt);
+
+public sealed record NotionOutboxSummary(
+    long Pending,
+    long Paused,
+    long Failed,
+    long Conflicts,
+    string? LastSentAt,
+    IReadOnlyList<NotionOutboxItem> Items);
+
+/// <summary>One side of a comparison. Null fields are unknown.</summary>
+public sealed record NotionVersionDto(
+    string Title,
+    string? Date,
+    long AmountCents,
+    string? Type = null,
+    string? Bank = null,
+    string? Category = null);
+
+/// <summary>App is null when the transaction no longer exists; Notion, when the page is gone.</summary>
+public sealed record NotionOutboxComparison(
+    long JobId,
+    string Operation,
+    string Status,
+    string? Error,
+    NotionVersionDto? App,
+    NotionVersionDto? Notion);
+
+public sealed record ResolveNotionConflictRequest(string Choice);
+
+/// <summary>A linked transaction with the same amount and a different name on each side.</summary>
+public sealed record NotionNameDifference(
+    long TransactionId,
+    string Date,
+    long AmountCents,
+    string AppTitle,
+    string NotionTitle);
+
+public sealed record NotionNamesResult(bool Ok, string? Message, IReadOnlyList<NotionNameDifference> Items);
+
+public sealed record NotionNameChoice(long TransactionId, string AppTitle, string NotionTitle);
+
+public sealed record ApplyNotionNamesRequest(string Choice, IReadOnlyList<NotionNameChoice> Items);
+
+public sealed record NotionActionResult(bool Ok, string Message);
