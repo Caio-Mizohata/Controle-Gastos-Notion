@@ -27,7 +27,7 @@ Repositório: `https://github.com/Caio-Mizohata/Controle-Gastos-Notion` (branch 
 
 ## Backend — `backend/src/ControleGastos.Api/`
 
-Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Repository.cs` (interface + SQL Dapper) e `<X>Endpoints.cs` (rotas); `Transactions` tem também `TransactionRequestValidator.cs` e `Notion` separa `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` e `NotionSyncService.cs`. `Program.cs` (~100 linhas): logging JSON, DI (singletons: conexão, SecretProtector, `IPasswordHashingService`; scoped: repositórios, `SessionManager`, `IUserSettingsStore`, `INotionApiClient`, `INotionSyncService`), HttpClient `"Notion"`, CORS, `RequestLoggingMiddleware`, grupo `/api`, `/api/health`.
+Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Repository.cs` (interface + SQL Dapper) e `<X>Endpoints.cs` (rotas); `Transactions` tem também `TransactionRequestValidator.cs` e `Notion` separa `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs`, `NotionSyncService.cs` (pull) e a fila de envio (`NotionOutbox*.cs`, `NotionSyncWorker.cs`, `NotionPageWriter.cs`, `NotionPagePayloadBuilder.cs`). `Program.cs` (~100 linhas): logging JSON, DI (singletons: conexão, SecretProtector, `IPasswordHashingService`; scoped: repositórios, `SessionManager`, `IUserSettingsStore`, `INotionApiClient`, `INotionSyncService`), HttpClient `"Notion"`, CORS, `RequestLoggingMiddleware`, grupo `/api`, `/api/health`.
 
 | Endpoint | Arquivo | Notas |
 |---|---|---|
@@ -39,16 +39,18 @@ Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Rep
 | `GET/POST /api/loans`, `PUT/DELETE /api/loans/{id}` | `Features/Loans/LoansEndpoints.cs` | CRUD Dapper em `money_os.emprestimos` (`LoansRepository.cs`, `LoanContracts.cs`) |
 | `GET/PUT /api/settings`, `PUT /api/settings/password` | `Features/Settings/SettingsEndpoints.cs` | perfil/preferências/status Notion, em `money_os.usuarios` via `UserSettingsStore.cs`; o e-mail do body é ignorado; a senha é tratada em `AuthEndpoints.ChangePasswordAsync` |
 | `POST /api/integrations/notion/test`, `POST /api/integrations/notion/connect`, `DELETE /api/integrations/notion`, `POST /api/integrations/notion/databases`, `PUT /api/integrations/notion/database`, `GET /api/integrations/notion/databases/{id}/properties`, `PUT /api/integrations/notion/mapping`, `POST /api/sync/notion/pull` | `Features/Notion/NotionEndpoints.cs` | `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs` (mapeamento por ID), `NotionSyncService.cs`; token protegido por `SecretProtector` |
+| `PUT /api/integrations/notion/push`, `GET /api/sync/notion/outbox?limit&offset`, `GET /api/sync/notion/outbox/{jobId}`, `POST /api/sync/notion/outbox/retry`, `POST /api/sync/notion/outbox/{jobId}/resolve`, `GET/POST /api/sync/notion/names`, `POST /api/sync/notion/icons` | `Features/Notion/NotionOutboxEndpoints.cs` | envio app → Notion: fila em `NotionOutboxRepository.cs`, execução em `NotionOutboxProcessor.cs` (chamado por `NotionSyncWorker.cs`), conflitos e nomes em `NotionOutboxService.cs`; regras em `backend/CLAUDE.md` |
 
 Infra compartilhada (`Common/`):
 - `Data/DatabaseConnectionFactory.cs` — `IDatabaseConnectionFactory` / `NpgsqlConnectionFactory`, health.
+- `Data/DatabaseUnavailableExceptionHandler.cs` — falha de conexão com o PostgreSQL vira `503`; erro de SQL continua `500`.
 - `Data/DotEnvLoader.cs` — carrega `backend/.env`.
 - `Data/PeriodCalculator.cs` — `PeriodRange`, período por `monthStartDay`.
 - `Data/DomainMappers.cs` — mapeamento de tipos de domínio (centavos, tipo, categoria, banco).
 - `Logging/RequestLoggingMiddleware.cs` — 1 linha JSON por requisição (`Method`, `Route`, `StatusCode`, `ElapsedMs`, `TraceId`).
 - `Security/SecretProtector.cs` (DataProtection p/ token Notion, por usuário) · `Security/DataProtectionSetup.cs` (pasta das chaves) · `Security/Argon2idPasswordHasher.cs` · `Security/PasswordPolicy.cs` · `Security/ClientRequestMiddleware.cs` (CSRF: `X-CG-Client` + `Origin`).
 
-Testes: `backend/tests/ControleGastos.Api.Tests/` — `HealthEndpointsTests`, `ReadEndpointsTests`, `TransactionsWriteEndpointsTests`, `CategoriesWriteEndpointsTests`, `SettingsAndNotionEndpointsTests`, `PeriodCalculatorTests`, `RoutesCatalogTests`, `NotionPullTests`, `RequestLoggingTests`, `NotionColumnMappingTests`, `AuthEndpointsTests`, `Argon2idPasswordHasherTests`; sessão de teste em `TestAuth.cs`; SQL real em `UserIsolationTests` e `MigrationTests` (`PostgresFixture.cs`, banco `*_teste`).
+Testes: `backend/tests/ControleGastos.Api.Tests/` — `HealthEndpointsTests`, `ReadEndpointsTests`, `TransactionsWriteEndpointsTests`, `CategoriesWriteEndpointsTests`, `SettingsAndNotionEndpointsTests`, `PeriodCalculatorTests`, `RoutesCatalogTests`, `NotionPullTests`, `RequestLoggingTests`, `NotionColumnMappingTests`, `AuthEndpointsTests`, `Argon2idPasswordHasherTests`, `NotionPagePayloadBuilderTests`, `NotionPageWriterTests`; sessão de teste em `TestAuth.cs`; SQL real em `UserIsolationTests`, `MigrationTests` e `NotionOutboxTests` (fila completa contra o `FakeNotion.cs`) (`PostgresFixture.cs`, banco `*_teste`).
 Schema inicial: `backend/database/schema.sql`; migrações manuais em `backend/database/migrations/`.
 Config: `appsettings*.json`, `Properties/launchSettings.json`, `ControleGastos.Api.http` (requests de exemplo).
 
@@ -65,7 +67,7 @@ Bootstrap: `main.ts` → `app.ts`/`app.html` → `app.config.ts` (providers, Htt
 | `/despesas` | `expenses/expenses` |
 | `/emprestimos` | `loans/loans` + `loans/components/loan-dialog` |
 | `/categorias` | `categories/categories` + `categories/components/category-dialog` |
-| `/configuracoes` | `settings/settings` |
+| `/configuracoes` | `settings/settings` + `settings/components/notion-push` (envio ao Notion, conflitos e nomes) |
 
 As demais rotas são filhas do `Shell`, com `authGuard`.
 
@@ -76,7 +78,7 @@ As demais rotas são filhas do `Shell`, com `authGuard`.
 - `auth/` — `session.ts` (usuário atual; `end()` cancela requisições em andamento), `auth.guard.ts` (`authGuard`, `guestGuard`).
 - `models/` — `auth`, `transaction`, `category`, `loan`, `settings`, `bank` (+ `index.ts`). Tipos `Create*Input` ficam aqui.
 - `http/` — `api-client.ts` (escritas; 1 método por endpoint; as leituras reativas usam `httpResource` dentro dos stores), `api-config.ts` (base URL), `api-error.interceptor.ts` (`SKIP_ERROR_TOAST` quando a tela mostra o erro), `auth.interceptor.ts` (`X-CG-Client` e `401` → `/login`).
-- `data/` — stores com signals, um por domínio: `auth-store` (login, registro, logout, `bootstrap`), `transactions-store` (inclui totais mensais/gasto por categoria), `categories-store`, `loans-store` (totais por pessoa, `togglePaid`), `dashboard-store` (mês exibido na Visão geral, sem alterar a data de referência global), `insights-store` (ritmo, ranking, calendário e maiores gastos da Visão geral, no mês do `dashboard-store`; cálculos puros em `insights.ts`), `settings-store` (período de referência, `monthStartDay`), `notion-integration`. Os `httpResource` só disparam com `Session.authenticated()`. Os de dados têm `reload()`; add/update/remove são async.
+- `data/` — stores com signals, um por domínio: `auth-store` (login, registro, logout, `bootstrap`), `transactions-store` (inclui totais mensais/gasto por categoria), `categories-store`, `loans-store` (totais por pessoa, `togglePaid`), `dashboard-store` (mês exibido na Visão geral, sem alterar a data de referência global), `insights-store` (ritmo, ranking, calendário e maiores gastos da Visão geral, no mês do `dashboard-store`; cálculos puros em `insights.ts`), `settings-store` (período de referência, `monthStartDay`), `notion-integration`, `notion-outbox-store` (fila de envio ao Notion). Os `httpResource` só disparam com `Session.authenticated()`. Os de dados têm `reload()`; add/update/remove são async.
 - `format/` — `money.ts` (`formatCurrency`, máscara↔centavos, `CurrencyCentsPipe`), `date.ts` (`getPeriodRange`, `getLastNPeriods`, `listPeriodDays`, `IsoDatePipe`).
 
 Testes: `*.spec.ts` ao lado do arquivo; helper em `testing/http-test-helpers.ts`.
@@ -109,4 +111,5 @@ Estilo/tema: `src/styles.css` (tokens de cor Tailwind), `src/index.html`.
 | Gráfico | `shared/*-chart.*`, `shared/calendar-heatmap.*`, `shared/chart-utils.ts`; cálculos em `core/data/insights.ts` |
 | Release / atualização do desktop | `.github/workflows/release-desktop.yml`, `frontend/package.json` (`build`), `frontend/electron/main.cjs` (`registerUpdateHandlers`) |
 | Login / sessão | `core/data/auth-store.ts`, `core/auth/`, `core/http/auth.interceptor.ts` ↔ `Features/Auth/`; desktop: `electron/session-cookie.cjs` |
+| Envio ao Notion (fila, conflitos) | `Features/Notion/NotionOutboxRepository.cs` e `NotionOutboxProcessor.cs` ↔ `core/data/notion-outbox-store.ts`, `settings/components/notion-push.*` |
 | Config Notion | `settings/settings.*`, `core/data/notion-integration.ts`, `Features/Notion/NotionEndpoints.cs`, `Security/SecretProtector.cs` |
