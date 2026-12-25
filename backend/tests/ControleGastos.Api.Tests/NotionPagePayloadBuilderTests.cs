@@ -67,6 +67,18 @@ public sealed class NotionPagePayloadBuilderTests
     }
 
     [Theory]
+    [InlineData("Transferencia", "Transferencia")]
+    [InlineData("Transferencia,Transferência", "Transferência")]
+    [InlineData("Transporte", "Transferência")]
+    public void BuildCreate_ReusesTheOptionThatDiffersOnlyInAccents(string options, string expected)
+    {
+        var payload = NotionPagePayloadBuilder.BuildCreate(
+            Data with { Categoria = "Transferencia" }, Mapping, Schema("select", options));
+
+        Assert.Equal(expected, (string?)payload.Properties["Categoria"]!["select"]!["name"]);
+    }
+
+    [Theory]
     [InlineData("Receita", "Entrada", "Investimento,Entrada", "Entrada")]
     [InlineData("Receita", "Ganho", "Investimento", "Ganho")]
     [InlineData("Despesa", "Entrada", "Entrada,Investimento,Saída", "Saída")]
@@ -202,7 +214,7 @@ public sealed class NotionPagePayloadBuilderTests
         new("v", "Valor", "number", []),
         new("k", "Tipo", "select", typeOptions ?? ["Receita", "Investimento", "Despesa"]),
         new("b", "Banco", "select", ["C6 Bank"]),
-        new("c", "Categoria", categoryType, categoryOption is null ? [] : [categoryOption]),
+        new("c", "Categoria", categoryType, categoryOption?.Split(',') ?? []),
     ];
 
     private static JsonElement Page(

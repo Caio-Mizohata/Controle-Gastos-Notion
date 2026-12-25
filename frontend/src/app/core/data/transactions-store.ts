@@ -151,6 +151,9 @@ export class TransactionsStore {
     );
     const current = this._resource.hasValue() ? this._resource.value() : [];
     this._resource.set(current.map((item) => (item.id === id ? updated : item)));
+    if (current.find((item) => item.id === id)?.categoryId !== updated.categoryId) {
+      this._categoriesStore.reload();
+    }
     return updated;
   }
 
@@ -158,5 +161,7 @@ export class TransactionsStore {
     await firstValueFrom(this._api.deleteTransaction(id));
     const current = this._resource.hasValue() ? this._resource.value() : [];
     this._resource.set(current.filter((item) => item.id !== id));
+    // A category that is not saved only exists while some entry uses it.
+    this._categoriesStore.reload();
   }
 }

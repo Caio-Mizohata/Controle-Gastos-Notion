@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { Session } from '../auth/session';
 import { API_BASE_URL, ApiClient } from '../http';
 import { CreateLoanInput, Loan } from '../models';
+import { CategoriesStore } from './categories-store';
 
 export interface PersonLoanTotal {
   readonly person: string;
@@ -16,6 +17,7 @@ export class LoansStore {
   private readonly _baseUrl = inject(API_BASE_URL);
   private readonly _session = inject(Session);
   private readonly _api = inject(ApiClient);
+  private readonly _categoriesStore = inject(CategoriesStore);
 
   private readonly _resource = httpResource<Loan[]>(() =>
     this._session.authenticated() ? `${this._baseUrl}/loans` : undefined,
@@ -89,6 +91,9 @@ export class LoansStore {
     );
     const current = this._resource.hasValue() ? this._resource.value() : [];
     this._resource.set(current.map((item) => (item.id === id ? updated : item)));
+    if (current.find((item) => item.id === id)?.categoryId !== updated.categoryId) {
+      this._categoriesStore.reload();
+    }
     return updated;
   }
 
@@ -105,5 +110,7 @@ export class LoansStore {
     await firstValueFrom(this._api.deleteLoan(id));
     const current = this._resource.hasValue() ? this._resource.value() : [];
     this._resource.set(current.filter((item) => item.id !== id));
+    // A category that is not saved only exists while some entry uses it.
+    this._categoriesStore.reload();
   }
 }

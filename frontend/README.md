@@ -11,6 +11,7 @@ A API precisa estar rodando em `http://localhost:5130`.
 | `npm install` | Instala as dependências |
 | `npm start` | Abre a versão web em `http://localhost:4200`, com `/api` redirecionado para a API |
 | `npm test` | Roda os testes (Vitest); use `npm test -- --watch=false` para rodar uma vez só |
+| `npm run test:electron` | Roda os testes da sessão do app desktop |
 | `npm run build` | Gera a versão de produção em `dist/` |
 | `npm run desktop:dev` | Abre o app desktop em modo de desenvolvimento |
 | `npm run desktop:build` | Gera o app desktop sem instalador, em `release/` |
@@ -27,7 +28,7 @@ A API precisa estar rodando em `http://localhost:5130`.
 
 ## Ícones
 
-`public/favicon.ico` (web), `electron/icon.ico` (Windows) e `electron/icon.icns` (macOS) devem ser o mesmo desenho. Ao trocar um, troque os outros.
+`public/favicon.ico` (web), `electron/icon.ico` (Windows), `electron/icon.png` (Linux) e `electron/icon.icns` (macOS) devem ser o mesmo desenho. Ao trocar um, troque os outros.
 
 ## Release
 

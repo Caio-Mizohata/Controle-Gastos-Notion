@@ -54,6 +54,19 @@ public sealed class LoansWriteEndpointsTests : IClassFixture<WebApplicationFacto
         });
         Assert.Equal(HttpStatusCode.BadRequest, badRes.StatusCode);
 
+        var unknownCategoryRes = await client.PostAsJsonAsync("/api/loans", new
+        {
+            description = "Teste",
+            person = "João",
+            categoryId = "cat-servicos",
+            paymentMethod = "pix",
+            bank = "Nubank",
+            date = "2026-12-20",
+            amountCents = 15000,
+            paid = false,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, unknownCategoryRes.StatusCode);
+
         var createRes = await client.PostAsJsonAsync("/api/loans", new
         {
             description = "Ingresso show",

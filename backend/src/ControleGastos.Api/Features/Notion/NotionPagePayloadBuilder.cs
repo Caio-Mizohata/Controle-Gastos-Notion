@@ -325,9 +325,11 @@ public static class NotionPagePayloadBuilder
         }
     }
 
+    /// <summary>Exact name first, then ignoring case, then accents, so "Transferência" reuses "Transferencia".</summary>
     private static string? MatchOption(string text, IReadOnlyList<string> options) =>
         options.FirstOrDefault(o => o == text) ??
-        options.FirstOrDefault(o => string.Equals(o, text, StringComparison.OrdinalIgnoreCase));
+        options.FirstOrDefault(o => string.Equals(o, text, StringComparison.OrdinalIgnoreCase)) ??
+        options.FirstOrDefault(o => NotionPageParser.NormalizeKey(o) == NotionPageParser.NormalizeKey(text));
 
     private static JsonObject Named(string name) => new() { ["name"] = name };
 

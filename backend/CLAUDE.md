@@ -36,6 +36,8 @@ Complementa o mapa da raiz (`../CLAUDE.md`: endpoints, arquivos, comandos).
 
 ## Banco (schema `money_os`)
 
+Todas as tabelas de domínio e a view têm também `user_id` (omitido abaixo).
+
 | Objeto | Uso |
 |---|---|
 | `ccn_transacoes` | única tabela de movimentações: `id, notion_page_id, data_transacao, descricao, tipo, valor, banco, categoria, origem, notion_created_at, notion_last_edited_at, synced_at, created_at` |
@@ -53,7 +55,7 @@ Complementa o mapa da raiz (`../CLAUDE.md`: endpoints, arquivos, comandos).
 - `tipo`: `Receita`/`Despesa` no banco, `income`/`expense` na API. Na leitura, `receita|entrada|income` é receita; o resto é despesa.
 - Categorias vêm de `categorias` unidas aos valores distintos de `categoria` em transações e empréstimos. As que só existem nesses valores têm id `cat-<slug sem acento>`.
 - `Transferência` é gravada sem acento (`Transferencia`) pelo CRUD e reacentuada na leitura.
-- Na escrita, um `categoryId` que não casa com id nem nome existente é gravado **literalmente** como nome de categoria.
+- Na escrita, `CategoryResolver` busca o `categoryId` primeiro por id e depois por nome. Um id `cat-…` inexistente é recusado (`400`); qualquer outro texto sem correspondência é gravado como nome de categoria.
 
 ## Notion e estado local
 
@@ -70,6 +72,7 @@ Complementa o mapa da raiz (`../CLAUDE.md`: endpoints, arquivos, comandos).
 - `expected_valor` é o valor que o Notion ainda tem; ao agrupar edições, vale o mais antigo. Valor diferente vira `conflict`, e o usuário decide.
 - Worker, pull, resolução de conflito e aplicação de nomes usam a mesma trava por usuário (`NotionUserLock`). O CRUD nunca a usa nem espera o Notion.
 - `create` com `sent_at` e sem resposta é incerto: o worker procura a página antes de criar outra. Só uma recusa do Notion (4xx) limpa `sent_at`.
+- Categoria, banco e tipo reutilizam a opção existente no Notion (`MatchOption`): nome idêntico, depois sem diferenciar maiúsculas, depois sem acentos. Assim `Transferência` usa a opção `Transferencia`, e uma renomeação que só muda o acento não altera a opção no Notion.
 - Ícone da página (`NotionTypeIcon.cs`): `arrow-down` vermelho para despesa e `arrow-up` verde para receita, ao criar e ao editar o tipo. Ícone escolhido pelo usuário não é trocado. `POST /api/sync/notion/icons` enfileira as páginas antigas com `changed_fields = {icone}`, que não verifica conflito de valor.
 - `Notion:SyncWorkerEnabled` (`true` por padrão) liga o worker. **`dotnet run` com o envio ativado altera a base real do Notion.**
 - Log: só `JobId`, `UserId`, operação, status HTTP, tentativa e nomes de campos.
