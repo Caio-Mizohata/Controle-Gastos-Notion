@@ -9,7 +9,7 @@ Repositório: `https://github.com/Caio-Mizohata/Controle-Gastos-Notion` (branch 
 
 1. Use as tabelas abaixo para ir direto ao arquivo. **Não** liste/leia diretórios inteiros. Antes de mexer no backend leia `backend/CLAUDE.md` (**o banco tem dados reais**); no frontend, `frontend/CLAUDE.md`.
 2. Nunca leia: `node_modules/`, `.nx/`, `bin/`, `obj/`, `Library/`, `backend/Library/`, `package-lock.json`, `frontend/libs/ui/**` (componentes spartan gerados; use só o `index.ts` para ver exports), `frontend/dist/`, `frontend/.angular/`, `.agents/skills/**` e `.claude/skills/**` (só abra o `SKILL.md` da skill relevante, e a `references/*.md` exata).
-3. Use `grep -n` / ranges de linhas (`offset`/`limit`) em arquivos maiores (`NotionPageParser.cs` ~470 linhas, `NotionApiClient.cs` ~280, `TransactionsRepository.cs` ~240, `NotionEndpoints.cs` ~230, `DashboardRepository.cs` ~200).
+3. Use `grep -n` / ranges de linhas (`offset`/`limit`) em arquivos maiores (`NotionOutboxRepository.cs` ~1000 linhas, `NotionPageParser.cs` ~470, `NotionOutboxProcessor.cs` ~460, `CategoriesRepository.cs` ~440, `NotionOutboxService.cs` ~420, `NotionPagePayloadBuilder.cs` ~360, `TransactionsRepository.cs` ~340, `NotionApiClient.cs` e `NotionEndpoints.cs` ~280, `DashboardRepository.cs` ~200).
 4. Mudou rota, endpoint, store ou componente compartilhado? **Atualize este mapa.**
 
 ## Comandos
@@ -27,7 +27,7 @@ Repositório: `https://github.com/Caio-Mizohata/Controle-Gastos-Notion` (branch 
 
 ## Backend — `backend/src/ControleGastos.Api/`
 
-Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Repository.cs` (interface + SQL Dapper) e `<X>Endpoints.cs` (rotas); `Transactions` tem também `TransactionRequestValidator.cs` e `Notion` separa `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs`, `NotionSyncService.cs` (pull) e a fila de envio (`NotionOutbox*.cs`, `NotionSyncWorker.cs`, `NotionPageWriter.cs`, `NotionPagePayloadBuilder.cs`). `Program.cs` (~100 linhas): logging JSON, DI (singletons: conexão, SecretProtector, `IPasswordHashingService`; scoped: repositórios, `SessionManager`, `IUserSettingsStore`, `INotionApiClient`, `INotionSyncService`), HttpClient `"Notion"`, CORS, `RequestLoggingMiddleware`, grupo `/api`, `/api/health`.
+Padrão por feature: `Features/<X>/` separa `<X>Contracts.cs` (records), `<X>Repository.cs` (interface + SQL Dapper) e `<X>Endpoints.cs` (rotas); `Transactions` tem também `TransactionRequestValidator.cs` e `Notion` separa `NotionApiClient.cs`, `NotionDatabaseReader.cs`, `NotionPageParser.cs`, `NotionSyncService.cs` (pull) e a fila de envio (`NotionOutbox*.cs`, `NotionSyncWorker.cs`, `NotionPageWriter.cs`, `NotionPagePayloadBuilder.cs`, `NotionTypeIcon.cs`, `NotionUserLock.cs`, `NotionSchemaCache.cs`). `Program.cs` (~170 linhas): logging JSON, DI (singletons: conexão, SecretProtector, `IPasswordHashingService`; scoped: repositórios, `SessionManager`, `IUserSettingsStore`, `INotionApiClient`, `INotionSyncService`, fila de envio), worker de envio (`Notion:SyncWorkerEnabled`), HttpClient `"Notion"`, CORS, `RequestLoggingMiddleware`, grupo `/api`, `/api/health`.
 
 | Endpoint | Arquivo | Notas |
 |---|---|---|
@@ -67,7 +67,7 @@ Bootstrap: `main.ts` → `app.ts`/`app.html` → `app.config.ts` (providers, Htt
 | `/despesas` | `expenses/expenses` |
 | `/emprestimos` | `loans/loans` + `loans/components/loan-dialog` |
 | `/categorias` | `categories/categories` + `categories/components/category-dialog` |
-| `/configuracoes` | `settings/settings` + `settings/components/notion-push` (envio ao Notion, conflitos e nomes) |
+| `/configuracoes` | `settings/settings` + `settings/components/notion-push` (envio ao Notion, conflitos, nomes e ícones) |
 
 As demais rotas são filhas do `Shell`, com `authGuard`.
 
@@ -112,4 +112,5 @@ Estilo/tema: `src/styles.css` (tokens de cor Tailwind), `src/index.html`.
 | Release / atualização do desktop | `.github/workflows/release-desktop.yml`, `frontend/package.json` (`build`), `frontend/electron/main.cjs` (`registerUpdateHandlers`) |
 | Login / sessão | `core/data/auth-store.ts`, `core/auth/`, `core/http/auth.interceptor.ts` ↔ `Features/Auth/`; desktop: `electron/session-cookie.cjs` |
 | Envio ao Notion (fila, conflitos) | `Features/Notion/NotionOutboxRepository.cs` e `NotionOutboxProcessor.cs` ↔ `core/data/notion-outbox-store.ts`, `settings/components/notion-push.*` |
+| Ícone da página no Notion (receita/despesa) | `Features/Notion/NotionTypeIcon.cs`; páginas antigas: `QueueIconsAsync` em `NotionOutboxService.cs` |
 | Config Notion | `settings/settings.*`, `core/data/notion-integration.ts`, `Features/Notion/NotionEndpoints.cs`, `Security/SecretProtector.cs` |

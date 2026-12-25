@@ -68,4 +68,5 @@ Mapa de arquivos em `../CLAUDE.md`.
 - **Sessão**: o token fica em cookie HttpOnly; nunca o guarde em signal ou storage. Todo `httpResource` novo devolve `undefined` sem `Session.authenticated()`, e estado por usuário em store é zerado ao trocar `Session.userId`.
 - **Forms**: Signal Forms (`@angular/forms/signals`). Referência: `shared/transaction-dialog.ts`.
 - **Dinheiro e datas**: `amountCents` sempre positivo (o sinal vem de `type`); usar `core/format` (`formatCurrency`, `parseMaskedCurrencyToCents`, `getPeriodRange`, `isDateInPeriod`). `date` é string ISO, sem `Date` para parsing.
+- **Envio ao Notion**: `NotionOutboxStore` só busca a fila com token, base e mapeamento configurados. Após cada ação, chama `reload()`; se o Notion prevalecer, recarrega também transações, categorias e dashboard. Nos testes, a resposta padrão é `TEST_OUTBOX`.
 - **Testes**: `TestBed` + `provideHttpClientTesting`, `signIn()` (sem ele os stores não buscam nada), `flushInitialApiRequests` e fixtures de `testing/http-test-helpers.ts`, data fixada com `SettingsStore.setReferenceDate(TEST_REFERENCE_DATE)`. Ao criar um `GET` novo, acrescente o flush no helper.

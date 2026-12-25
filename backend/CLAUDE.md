@@ -41,6 +41,7 @@ Complementa o mapa da raiz (`../CLAUDE.md`: endpoints, arquivos, comandos).
 | `ccn_transacoes` | única tabela de movimentações: `id, notion_page_id, data_transacao, descricao, tipo, valor, banco, categoria, origem, notion_created_at, notion_last_edited_at, synced_at, created_at` |
 | `ccn_sync_logs` | `modo, lidos_fonte, inseridos_banco, ignorados_existentes, executado_em` |
 | `emprestimos` | `id, notion_id, despesa, data, valor, categoria, tipo_pagamento, banco, pessoa, situacao, criado_em` (`situacao`: `Pago`/`Não Pago`) |
+| `categorias` | `id, nome, scope, kind, criado_em` (`scope`: `transaction`/`loan`; `kind`: `income`/`expense`/`both`); chave `(user_id, id, scope)` |
 | `notion_outbox` | fila de envio ao Notion: `transaction_id` (sem FK), `operation`, `status`, `expected_valor`, `changed_fields`, `sent_at`, `sent_snapshot` |
 | `usuarios` | conta, `senha_hash` (Argon2id), preferências e conexão com o Notion (token cifrado) |
 | `sessoes` | `token_hash, user_id, criado_em, expira_em, expira_max_em` |
@@ -50,7 +51,7 @@ Complementa o mapa da raiz (`../CLAUDE.md`: endpoints, arquivos, comandos).
 
 - `valor` é decimal em **reais**; a API usa **centavos** (`ToCents`, sempre positivo). Na escrita: `AmountCents / 100m`.
 - `tipo`: `Receita`/`Despesa` no banco, `income`/`expense` na API. Na leitura, `receita|entrada|income` é receita; o resto é despesa.
-- Não há tabela de categorias: elas são os valores distintos de `categoria`. Id = `cat-<slug sem acento>`.
+- Categorias vêm de `categorias` unidas aos valores distintos de `categoria` em transações e empréstimos. As que só existem nesses valores têm id `cat-<slug sem acento>`.
 - `Transferência` é gravada sem acento (`Transferencia`) pelo CRUD e reacentuada na leitura.
 - Na escrita, um `categoryId` que não casa com id nem nome existente é gravado **literalmente** como nome de categoria.
 
