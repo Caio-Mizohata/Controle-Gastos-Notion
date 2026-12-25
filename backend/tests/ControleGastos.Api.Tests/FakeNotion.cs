@@ -143,6 +143,11 @@ internal sealed class FakeNotion : HttpMessageHandler
             page["archived"] = archived.DeepClone();
         }
 
+        if (body["icon"] is { } icon)
+        {
+            page["icon"] = icon.DeepClone();
+        }
+
         foreach (var (name, value) in body["properties"]?.AsObject() ?? [])
         {
             foreach (var (type, content) in value!.AsObject())

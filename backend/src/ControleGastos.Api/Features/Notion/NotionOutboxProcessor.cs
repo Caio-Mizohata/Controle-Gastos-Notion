@@ -231,7 +231,7 @@ public sealed class NotionOutboxProcessor(
         await ThrottleAsync(cancellationToken);
         await outbox.MarkSentAsync(job, NotionSnapshot.From(local.Data), cancellationToken);
         var page = await writer.CreatePageAsync(
-            target.Token, target.DatabaseId, payload.Properties, cancellationToken);
+            target.Token, target.DatabaseId, payload.Properties, payload.Icon, cancellationToken);
 
         // Without a readable id the page exists but is unknown: the next attempt searches for it.
         var parsed = NotionPageParser.ParsePage(page, target.Mapping)
@@ -280,7 +280,9 @@ public sealed class NotionOutboxProcessor(
 
         var remote = NotionPageParser.ParsePage(page, target.Mapping)
             ?? throw new NotionApiException(NotionErrorKind.Rejected);
-        if (!job.ForceOverwrite && !IsExpected(remote.Valor, job.ExpectedValor, local.Data.Valor))
+        // The icon overwrites no data, so a different amount is left for the next real edit to report.
+        var iconOnly = job.ChangedFields is [NotionFields.Icon];
+        if (!iconOnly && !job.ForceOverwrite && !IsExpected(remote.Valor, job.ExpectedValor, local.Data.Valor))
         {
             await CloseAsConflictAsync(job, cancellationToken);
             return;
@@ -292,16 +294,19 @@ public sealed class NotionOutboxProcessor(
         WarnSkipped(job, payload);
 
         var state = StateOf(remote);
-        if (payload.Properties.Count > 0)
+        if (payload.Properties.Count > 0 || payload.Icon is not null)
         {
             await ThrottleAsync(cancellationToken);
-            var updated = await writer.UpdatePageAsync(target.Token, pageId, payload.Properties, cancellationToken);
+            var updated = await writer.UpdatePageAsync(
+                target.Token, pageId, payload.Properties, payload.Icon, cancellationToken);
             state = NotionPageParser.ParsePage(updated, target.Mapping) is { } result ? StateOf(result) : state;
         }
 
-        var valueInNotion = job.ChangedFields.Contains(NotionFields.Amount)
-            ? local.Data.Valor
-            : Math.Abs(remote.Valor);
+        decimal? valueInNotion = iconOnly
+            ? null
+            : job.ChangedFields.Contains(NotionFields.Amount)
+                ? local.Data.Valor
+                : Math.Abs(remote.Valor);
         await outbox.CompleteAsync(job, state, valueInNotion, cancellationToken);
     }
 

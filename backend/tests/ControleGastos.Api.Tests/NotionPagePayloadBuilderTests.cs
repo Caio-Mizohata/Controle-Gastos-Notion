@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using ControleGastos.Api.Features.Notion;
 
 namespace ControleGastos.Api.Tests;
@@ -157,6 +158,38 @@ public sealed class NotionPagePayloadBuilderTests
             Data, Page(amount: "1"), [NotionFields.Amount], Mapping, schema);
 
         Assert.True(payload.Properties.ContainsKey("Valor"));
+    }
+
+    [Theory]
+    [InlineData("Despesa", "https://www.notion.so/icons/arrow-down_red.svg")]
+    [InlineData("Receita", "https://www.notion.so/icons/arrow-up_green.svg")]
+    public void BuildCreate_SetsTheIconOfTheType(string type, string expected)
+    {
+        var payload = NotionPagePayloadBuilder.BuildCreate(Data with { Tipo = type }, Mapping, Schema());
+
+        Assert.Equal(expected, (string?)payload.Icon!["external"]!["url"]);
+    }
+
+    [Theory]
+    [InlineData("null", true)]
+    [InlineData("""{ "type": "icon", "icon": { "name": "arrow-down", "color": "red" } }""", true)]
+    [InlineData("""{ "type": "external", "external": { "url": "https://www.notion.so/icons/arrow-down_red.svg" } }""", true)]
+    [InlineData("""{ "type": "icon", "icon": { "name": "arrow-up", "color": "green" } }""", false)]
+    [InlineData("""{ "type": "icon", "icon": { "name": "pizza", "color": "blue" } }""", false)]
+    [InlineData("""{ "type": "emoji", "emoji": "🛒" }""", false)]
+    public void BuildUpdate_ChangesOnlyItsOwnIcon_WhenTheTypeIsEdited(string icon, bool changes)
+    {
+        var page = JsonNode.Parse(Page().GetRawText())!;
+        page["icon"] = JsonNode.Parse(icon);
+        var income = Data with { Tipo = "Receita" };
+
+        var edited = NotionPagePayloadBuilder.BuildUpdate(
+            income, Json(page.ToJsonString()), [NotionFields.Type], Mapping, Schema());
+        var other = NotionPagePayloadBuilder.BuildUpdate(
+            income, Json(page.ToJsonString()), [NotionFields.Amount], Mapping, Schema());
+
+        Assert.Equal(changes, edited.Icon is not null);
+        Assert.Null(other.Icon);
     }
 
     private static List<NotionPropertyInfo> Schema(

@@ -13,6 +13,7 @@ public interface INotionOutboxService
     Task<NotionActionResult> ResolveAsync(Guid userId, long jobId, string choice, CancellationToken cancellationToken = default);
     Task<NotionNamesResult> ListNameDifferencesAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<NotionActionResult> ApplyNamesAsync(Guid userId, ApplyNotionNamesRequest request, CancellationToken cancellationToken = default);
+    Task<NotionActionResult> QueueIconsAsync(Guid userId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Decisions that belong to the user: conflicts and names that differ on each side.</summary>
@@ -264,6 +265,71 @@ public sealed class NotionOutboxService(
             true, ignored > 0 ? $"{message} {ignored} mudaram desde a comparação e foram ignorados." : message);
     }
 
+    /// <summary>Queues the linked pages that lack the icon of their type. The worker sends them.</summary>
+    public async Task<NotionActionResult> QueueIconsAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var (target, pushEnabled) = await LoadTargetAsync(userId, cancellationToken);
+        if (target is null)
+        {
+            return NotConnected;
+        }
+
+        if (!pushEnabled)
+        {
+            return new NotionActionResult(false, "Ative o envio ao Notion para aplicar os ícones.");
+        }
+
+        Dictionary<Guid, JsonElement> pages;
+        try
+        {
+            pages = (await writer.FindPagesCreatedSinceAsync(
+                    target.Token, target.DatabaseId, DateTimeOffset.UnixEpoch, cancellationToken))
+                .DistinctBy(page => page.GetProperty("id").GetGuid())
+                .ToDictionary(page => page.GetProperty("id").GetGuid());
+        }
+        catch (NotionApiException ex)
+        {
+            return new NotionActionResult(false, Describe(ex));
+        }
+
+        await using var conn = await db.OpenConnectionAsync(cancellationToken);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken);
+        var rows = await conn.QueryAsync<IconRow>(new CommandDefinition(
+            """
+            SELECT id, notion_page_id, descricao, data_transacao, tipo, valor, banco, categoria
+            FROM money_os.ccn_transacoes
+            WHERE user_id = @UserId AND notion_page_id = ANY(@PageIds)
+            ORDER BY id
+            FOR UPDATE
+            """,
+            new { UserId = userId, PageIds = pages.Keys.ToArray() },
+            tx,
+            cancellationToken: cancellationToken));
+
+        var changes = rows
+            .Where(row => NotionTypeIcon.ForUpdate(row.tipo, pages[row.notion_page_id]) is not null)
+            .Select(row => new NotionChange(
+                row.id,
+                row.notion_page_id,
+                NotionJobOperation.Update,
+                new NotionTransactionData(
+                    row.descricao, row.data_transacao, row.tipo, Math.Abs(row.valor), row.banco, row.categoria),
+                [NotionFields.Icon]))
+            .ToList();
+        var queued = await outbox.EnqueueAsync(conn, tx, userId, changes, cancellationToken);
+        await tx.CommitAsync(cancellationToken);
+        if (queued)
+        {
+            signal.Notify();
+        }
+
+        return new NotionActionResult(true, changes.Count == 0
+            ? "Todas as páginas vinculadas já têm ícone."
+            : $"{changes.Count} página(s) na fila para receber o ícone.");
+    }
+
     private static string Describe(NotionApiException error) => error.Kind switch
     {
         NotionErrorKind.NotFound => "A página ou a base não existe mais ou não está compartilhada com a integração.",
@@ -336,6 +402,16 @@ public sealed class NotionOutboxService(
         date == DateOnly.MinValue ? null : date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private sealed record Target(string Token, string DatabaseId, NotionColumnMapping Mapping);
+
+    private sealed record IconRow(
+        long id,
+        Guid notion_page_id,
+        string descricao,
+        DateOnly data_transacao,
+        string tipo,
+        decimal valor,
+        string banco,
+        string categoria);
 
     private sealed record LinkedRow(
         long id,

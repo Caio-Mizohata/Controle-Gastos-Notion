@@ -273,5 +273,28 @@
         }
       }
     </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+      <div class="max-w-prose">
+        <h3 class="text-sm font-semibold">Ícones das páginas</h3>
+        <p class="text-xs text-muted-foreground">
+          Coloca a seta vermelha nas despesas e a verde nas receitas que já estão no Notion. Páginas
+          com outro ícone não mudam.
+          @if (!store.enabled()) {
+            Ative o envio para usar.
+          }
+        </p>
+      </div>
+      <button
+        type="button"
+        hlmBtn
+        variant="outline"
+        size="sm"
+        [disabled]="busy() || !store.enabled()"
+        (click)="queueIcons()"
+      >
+        Aplicar ícones
+      </button>
+    </div>
   }
 </div>

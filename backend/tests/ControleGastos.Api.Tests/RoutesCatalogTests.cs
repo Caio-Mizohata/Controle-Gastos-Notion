@@ -70,6 +70,7 @@ public sealed class RoutesCatalogTests : IClassFixture<WebApplicationFactory<Pro
             "POST /api/integrations/notion/databases",
             "POST /api/integrations/notion/test",
             "POST /api/loans",
+            "POST /api/sync/notion/icons",
             "POST /api/sync/notion/names",
             "POST /api/sync/notion/outbox/retry",
             "POST /api/sync/notion/outbox/{jobId:long}/resolve",

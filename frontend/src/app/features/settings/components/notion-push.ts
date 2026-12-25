@@ -58,6 +58,10 @@ export class NotionPush {
     return this._run(() => this.store.retry());
   }
 
+  protected queueIcons(): Promise<void> {
+    return this._run(() => this.store.queueIcons());
+  }
+
   protected compare(item: NotionOutboxItem): Promise<void> {
     if (this.comparison()?.jobId === item.jobId) {
       this.comparison.set(null);

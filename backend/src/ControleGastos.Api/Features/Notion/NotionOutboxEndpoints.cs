@@ -141,6 +141,13 @@ public static class NotionOutboxEndpoints
                 : ToResult(await service.ApplyNamesAsync(user.GetRequiredUserId(), request, ct)))
         .WithName("ApplyNotionNames");
 
+        api.MapPost("/sync/notion/icons", async (
+            INotionOutboxService service,
+            ClaimsPrincipal user,
+            CancellationToken ct) =>
+            ToResult(await service.QueueIconsAsync(user.GetRequiredUserId(), ct)))
+        .WithName("QueueNotionIcons");
+
         return api;
     }
 

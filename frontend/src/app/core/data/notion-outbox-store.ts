@@ -97,6 +97,12 @@ export class NotionOutboxStore {
     return message;
   }
 
+  async queueIcons(): Promise<string> {
+    const { message } = await firstValueFrom(this._api.queueNotionIcons());
+    this.reload();
+    return message;
+  }
+
   listNameDifferences(): Promise<NotionNameDifference[]> {
     return firstValueFrom(this._api.getNotionNameDifferences());
   }

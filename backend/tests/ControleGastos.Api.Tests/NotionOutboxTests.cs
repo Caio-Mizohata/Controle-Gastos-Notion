@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using ControleGastos.Api.Common.Data;
 using ControleGastos.Api.Common.Security;
 using ControleGastos.Api.Features.Notion;
@@ -69,6 +70,7 @@ public sealed class NotionOutboxTests : IClassFixture<WebApplicationFactory<Prog
         await SyncAsync();
         var page = Assert.Single(_notion.LivePages);
         Assert.Equal(("Mercado", 100m), (FakeNotion.Title(page), FakeNotion.Amount(page)));
+        Assert.EndsWith("arrow-down_red.svg", (string)page["icon"]!["external"]!["url"]!);
 
         await EditAsync(id, "Feira", 150);
         await SyncAsync();
@@ -652,6 +654,49 @@ public sealed class NotionOutboxTests : IClassFixture<WebApplicationFactory<Prog
     }
 
     [PostgresFact]
+    public async Task Icons_ReachOnlyLinkedPagesWithoutOne()
+    {
+        await CreateLinkedAsync("Sem ícone", 100);
+        var customized = await CreateLinkedAsync("Com emoji", 20);
+        Assert.NotEmpty(customized);
+        _notion.AddPage("Sem vínculo", 30);
+        JsonObject Page(string title) => _notion.LivePages.Single(p => FakeNotion.Title(p) == title);
+        Page("Com emoji")["icon"] = new JsonObject { ["type"] = "emoji", ["emoji"] = "🛒" };
+
+        // A different amount neither blocks the icon nor is overwritten by it.
+        FakeNotion.SetAmount(Page("Sem ícone"), 999m);
+
+        await SetPushAsync(false);
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.PostAsync("/api/sync/notion/icons", null)).StatusCode);
+        await SetPushAsync(true);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsync("/api/sync/notion/icons", null)).StatusCode);
+        Assert.Equal(["update:pending"], await JobsAsync());
+        await SyncAsync();
+
+        Assert.Equal(["update:done"], await JobsAsync());
+        Assert.EndsWith("arrow-down_red.svg", (string)Page("Sem ícone")["icon"]!["external"]!["url"]!);
+        Assert.Equal(999m, FakeNotion.Amount(Page("Sem ícone")));
+        Assert.Equal("emoji", (string)Page("Com emoji")["icon"]!["type"]!);
+        Assert.Null(Page("Sem vínculo")["icon"]);
+
+        await _client.PostAsync("/api/sync/notion/icons", null);
+        Assert.Equal(["update:done"], await JobsAsync());
+    }
+
+    [PostgresFact]
+    public async Task EditingDuringAnIconUpdate_StillReportsTheConflict()
+    {
+        var id = await CreateLinkedAsync("Mercado", 100);
+        FakeNotion.SetAmount(Assert.Single(_notion.LivePages), 999m);
+        await _client.PostAsync("/api/sync/notion/icons", null);
+        OnFirst("PATCH", () => EditAsync(id, "Mercado", 150));
+
+        await SyncAsync();
+
+        Assert.Equal(["update:done", "update:conflict"], await JobsAsync());
+    }
+
+    [PostgresFact]
     public async Task Queue_IsInvisibleAndImmutableToOthers()
     {
         var id = await CreateLinkedAsync("Mercado", 100);
@@ -674,6 +719,7 @@ public sealed class NotionOutboxTests : IClassFixture<WebApplicationFactory<Prog
         await other.PutAsJsonAsync("/api/integrations/notion/push", new { enabled = false });
         await other.DeleteAsync("/api/integrations/notion");
         await ConnectAsync(other);
+        await other.PostAsync("/api/sync/notion/icons", null);
         Assert.Empty((await other.GetFromJsonAsync<List<JsonElement>>("/api/sync/notion/names"))!);
 
         Assert.Equal(["update:conflict"], await JobsAsync());

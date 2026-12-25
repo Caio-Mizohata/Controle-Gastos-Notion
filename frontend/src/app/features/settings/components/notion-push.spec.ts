@@ -127,6 +127,19 @@ describe('NotionPush', () => {
     expect(el.textContent).not.toContain('Recusado.');
   });
 
+  it('queues the icons only while sending is on', async () => {
+    await render(TEST_OUTBOX, { ...READY, pushEnabled: false });
+    expect(button('Aplicar ícones').disabled).toBe(true);
+
+    TestBed.inject(SettingsStore).setNotionStatus(READY);
+    fixture.detectChanges();
+    button('Aplicar ícones').click();
+    httpMock.expectOne('/api/sync/notion/icons').flush({ message: '3 páginas na fila.' });
+    await settle({ ...TEST_OUTBOX, pending: 3 });
+
+    expect(el.querySelector('dl')!.textContent).toContain('3');
+  });
+
   it('applies only the selected names', async () => {
     await render();
     button('Comparar nomes').click();

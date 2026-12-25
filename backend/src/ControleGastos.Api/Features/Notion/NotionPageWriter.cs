@@ -57,12 +57,14 @@ public interface INotionPageWriter
         string token,
         string databaseId,
         JsonObject properties,
+        JsonObject? icon = null,
         CancellationToken cancellationToken = default);
 
     Task<JsonElement> UpdatePageAsync(
         string token,
         Guid pageId,
         JsonObject properties,
+        JsonObject? icon = null,
         CancellationToken cancellationToken = default);
 
     Task ArchivePageAsync(string token, Guid pageId, CancellationToken cancellationToken = default);
@@ -84,28 +86,32 @@ public sealed class NotionPageWriter(IHttpClientFactory httpClientFactory) : INo
         string token,
         string databaseId,
         JsonObject properties,
+        JsonObject? icon = null,
         CancellationToken cancellationToken = default) =>
         SendAsync(
             HttpMethod.Post,
             "pages",
             token,
-            new JsonObject
-            {
-                ["parent"] = new JsonObject { ["database_id"] = databaseId },
-                ["properties"] = properties,
-            },
+            WithIcon(
+                new JsonObject
+                {
+                    ["parent"] = new JsonObject { ["database_id"] = databaseId },
+                    ["properties"] = properties,
+                },
+                icon),
             cancellationToken);
 
     public Task<JsonElement> UpdatePageAsync(
         string token,
         Guid pageId,
         JsonObject properties,
+        JsonObject? icon = null,
         CancellationToken cancellationToken = default) =>
         SendAsync(
             HttpMethod.Patch,
             $"pages/{pageId:D}",
             token,
-            new JsonObject { ["properties"] = properties },
+            WithIcon(new JsonObject { ["properties"] = properties }, icon),
             cancellationToken);
 
     public Task ArchivePageAsync(string token, Guid pageId, CancellationToken cancellationToken = default) =>
@@ -160,6 +166,16 @@ public sealed class NotionPageWriter(IHttpClientFactory httpClientFactory) : INo
         while (!string.IsNullOrEmpty(cursor));
 
         return pages;
+    }
+
+    private static JsonObject WithIcon(JsonObject body, JsonObject? icon)
+    {
+        if (icon is not null)
+        {
+            body["icon"] = icon;
+        }
+
+        return body;
     }
 
     private async Task<JsonElement> SendAsync(

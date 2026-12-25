@@ -248,6 +248,10 @@ export class ApiClient {
     );
   }
 
+  queueNotionIcons(): Observable<{ message: string }> {
+    return this._http.post<{ message: string }>(`${this._baseUrl}/sync/notion/icons`, {});
+  }
+
   getNotionNameDifferences(): Observable<NotionNameDifference[]> {
     return this._http.get<NotionNameDifference[]>(`${this._baseUrl}/sync/notion/names`);
   }

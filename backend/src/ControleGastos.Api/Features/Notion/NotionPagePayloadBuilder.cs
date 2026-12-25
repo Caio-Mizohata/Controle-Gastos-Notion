@@ -14,6 +14,9 @@ public static class NotionFields
     public const string Type = "tipo";
     public const string Bank = "banco";
     public const string Category = "categoria";
+
+    /// <summary>Not a column: asks only for the icon of the type.</summary>
+    public const string Icon = "icone";
 }
 
 public sealed record NotionTransactionData(
@@ -51,7 +54,10 @@ public sealed record NotionTransactionData(
 }
 
 /// <summary>SkippedFields: mapped fields that the column type or its options do not allow writing.</summary>
-public sealed record NotionPayload(JsonObject Properties, IReadOnlyList<string> SkippedFields);
+public sealed record NotionPayload(
+    JsonObject Properties,
+    IReadOnlyList<string> SkippedFields,
+    JsonObject? Icon = null);
 
 /// <summary>A required column is missing or cannot be written. The message is shown to the user.</summary>
 public sealed class NotionMappingException(string message) : Exception(message);
@@ -89,7 +95,7 @@ public static class NotionPagePayloadBuilder
             Add(properties, skipped, field, column.Name, column.Type, column.Options, data, text, current: null);
         }
 
-        return new NotionPayload(properties, skipped);
+        return new NotionPayload(properties, skipped, NotionTypeIcon.For(data.Tipo));
     }
 
     /// <summary>Only the edited fields whose value in the page differs from the local one.</summary>
@@ -133,7 +139,10 @@ public static class NotionPagePayloadBuilder
             Add(properties, skipped, field, name, type, options, local, text, value);
         }
 
-        return new NotionPayload(properties, skipped);
+        var icon = changedFields.Contains(NotionFields.Type) || changedFields.Contains(NotionFields.Icon)
+            ? NotionTypeIcon.ForUpdate(local.Tipo, page)
+            : null;
+        return new NotionPayload(properties, skipped, icon);
     }
 
     /// <summary>Null when the page has no usable shape. A missing date becomes DateOnly.MinValue.</summary>
