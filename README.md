@@ -32,7 +32,7 @@ Aplicação de gerenciamento de finanças pessoais (Web e Desktop) com sincroniz
 - **Backend:** ASP.NET Core Minimal API (`.NET 11`) + Dapper + Npgsql (`PostgreSQL`)
 - **Frontend:** Angular `22` + Tailwind CSS `4` + spartan/ui + Vitest `5`
 - **Desktop:** Electron `45` + electron-builder (`Windows` NSIS e `macOS` `.dmg`)
-- **Integração:** Notion API (importação e mapeamento dinâmico de colunas)
+- **Integração:** Notion API (importação, envio de transações e mapeamento dinâmico de colunas)
 
 ## Funcionalidades
 
@@ -40,13 +40,14 @@ Aplicação de gerenciamento de finanças pessoais (Web e Desktop) com sincroniz
 - **Movimentações, Receitas e Despesas:** listagem, filtros, criação, edição e exclusão.
 - **Empréstimos e Categorias:** criação, edição e exclusão.
 - **Contas de usuário:** cadastro (fechado por padrão) e login na web e no desktop.
-- **Integração com Notion:** seleção da base de dados, mapeamento de colunas e importação sob demanda.
+- **Integração com Notion:** seleção da base de dados, mapeamento de colunas, importação sob demanda e envio opcional das transações criadas, editadas ou excluídas no app, com resolução de conflitos.
 - **Configurações:** perfil do usuário e definição do dia de início do mês financeiro.
 - **Atualizações do app desktop:** verificação, download e instalação de novas versões diretamente em **Configurações**.
 
 ### Limitações atuais
 
-- **Sincronização unidirecional:** importa do Notion apenas páginas ainda não presentes no banco. Edições/exclusões posteriores não são sincronizadas e nada é enviado de volta ao Notion.
+- **Importação do Notion:** traz apenas páginas ainda não presentes no banco. Edições e exclusões feitas depois no Notion não chegam ao app.
+- **Envio ao Notion:** só transações, desligado por padrão. Empréstimos não são enviados.
 - **Transferências entre contas próprias** contam como receita e despesa nos totais e gráficos.
 - **Acesso por conta:** a API exige login, e cada conta vê só os próprios dados. Não exponha a porta `5130` na rede sem HTTPS.
 
@@ -74,7 +75,7 @@ createdb controle_gastos
 psql -d controle_gastos -f backend/database/schema.sql
 ```
 
-Use o mesmo nome em `DB_NAME` no passo 4. O script cria o schema `money_os`, as tabelas `ccn_transacoes` e `ccn_sync_logs`, a view `vw_resumo_mensal` e os índices.
+Use o mesmo nome em `DB_NAME` no passo 4. O script cria o schema `money_os`, as tabelas, a view `vw_resumo_mensal` e os índices. Se você já usa uma versão anterior, siga [Atualizando de uma versão anterior](#atualizando-de-uma-versão-anterior).
 
 ### 3. Criar a integração no Notion
 
@@ -116,6 +117,31 @@ Com backend e frontend em execução:
 3. Clique em **Carregar bases**, selecione a base e clique em **Salvar base**.
 4. Revise o **Mapeamento de colunas** sugerido (Descrição, Data, Valor, Tipo, Banco, Categoria e valores de Tipo para receita) e clique em **Salvar mapeamento**.
 5. Clique em **Sincronizar agora**.
+6. Opcional: clique em **Ativar envio** para que as transações do app também sejam gravadas no Notion.
+
+## Atualizando de uma versão anterior
+
+Só para quem já tem um banco em uso. Instalações novas não precisam das migrações: o `schema.sql` já inclui tudo, mas executá-lo de novo **não** atualiza um banco existente.
+
+1. Pare a API e faça um **backup** do banco.
+2. Atualize o código com `git pull`.
+3. Aplique, em ordem, só as migrações de `backend/database/migrations/` que faltam:
+
+| Migração | Já foi aplicada se existir | Antes de aplicar |
+|---|---|---|
+| `001_auth.sql` | a tabela `money_os.usuarios` | — |
+| `002_user_isolation.sql` | a coluna `user_id` em `money_os.ccn_transacoes` | ter exatamente **uma** conta, que ficará com os dados existentes |
+| `003_notion_outbox.sql` | a tabela `money_os.notion_outbox` | — |
+
+```bash
+psql -v ON_ERROR_STOP=1 -d controle_gastos -f backend/database/migrations/003_notion_outbox.sql
+```
+
+4. Inicie a API.
+
+Use o usuário dono das tabelas. Cada migração roda em uma transação: se der erro, nada muda.
+
+> **Se faltar a `002`:** depois da `001`, inicie a API com `Auth__AllowRegistration=true`, crie a sua conta, pare a API, volte a opção para `false` e só então aplique a `002` e a `003`.
 
 ## Executando o Projeto
 
@@ -228,7 +254,7 @@ Os testes não acessam o banco real nem a API do Notion.
 ```text
 .github/workflows/               # release automática do app desktop
 backend/
-├── database/schema.sql          # schema inicial do PostgreSQL
+├── database/                    # schema inicial e migrações do PostgreSQL
 ├── src/ControleGastos.Api/
 │   ├── Features/<Nome>/         # contratos, repositório (SQL) e rotas por feature
 │   ├── Common/                  # conexão, períodos, logs e segurança
