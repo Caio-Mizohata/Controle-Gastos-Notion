@@ -87,6 +87,7 @@ public sealed class TransactionsWriteEndpointsTests : IClassFixture<WebApplicati
     [InlineData("Almoço", "expense", "cat-alimentacao", "2026-12-21", 0, "Informe um valor maior que zero.")]
     [InlineData("Almoço", "expense", "cat-alimentacao", "21/12/2026", 1000, "Informe uma data válida no formato YYYY-MM-DD.")]
     [InlineData("Almoço", "expense", "", "2026-12-21", 1000, "Selecione uma categoria.")]
+    [InlineData("Almoço", "expense", "cat-servicos", "2026-12-21", 1000, "Categoria não encontrada. Atualize a página e selecione novamente.")]
     public async Task CreateTransaction_InvalidPayload_ReturnsBadRequestWithExpectedMessage(
         string title,
         string type,

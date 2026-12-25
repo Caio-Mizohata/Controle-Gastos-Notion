@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { SettingsStore, TransactionsStore } from '../../core/data';
-import { flushInitialApiRequests, signIn, TEST_REFERENCE_DATE } from '../../testing/http-test-helpers';
+import { flushInitialApiRequests, signIn, TEST_CATEGORIES, TEST_REFERENCE_DATE } from '../../testing/http-test-helpers';
 import { Transactions } from './transactions';
 
 function normalizeSpaces(value: string): string {
@@ -95,6 +95,8 @@ describe('Transactions page', () => {
     expect(delReq.request.method).toBe('DELETE');
     delReq.flush(null);
     await removePromise;
+    TestBed.tick();
+    httpMock.expectOne('/api/categories').flush(TEST_CATEGORIES);
 
     await fixture.whenStable();
     fixture.detectChanges();
@@ -127,6 +129,11 @@ describe('Transactions page', () => {
     const delReq = httpMock.expectOne('/api/transactions/tx-4');
     expect(delReq.request.method).toBe('DELETE');
     delReq.flush(null);
+    await Promise.resolve();
+    await vi.waitFor(() => {
+      TestBed.tick();
+      httpMock.expectOne('/api/categories').flush(TEST_CATEGORIES);
+    });
     await fixture.whenStable();
   });
 });

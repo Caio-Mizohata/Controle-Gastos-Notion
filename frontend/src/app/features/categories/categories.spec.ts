@@ -61,4 +61,20 @@ describe('Categories page', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Educação');
   });
+
+  it('reloads the transactions after renaming a category, since their category id changes', async () => {
+    const fixture = TestBed.createComponent(Categories);
+    fixture.detectChanges();
+    flushInitialApiRequests(httpMock);
+    await fixture.whenStable();
+
+    const payload = { name: 'Casa', scope: 'transaction', kind: 'expense' } as const;
+    const saving = fixture.componentInstance['handleSaved']({ id: 'cat-moradia', payload });
+    httpMock.expectOne('/api/categories/cat-moradia').flush({ id: 'cat-casa', ...payload });
+    await saving;
+
+    TestBed.tick();
+    httpMock.expectOne('/api/transactions').flush([]);
+    await fixture.whenStable();
+  });
 });

@@ -122,11 +122,12 @@ public static class LoansEndpoints
         }
 
         var categories = await categoriesRepo.ListAsync(userId, ct);
-        var matchedCategory = categories.FirstOrDefault(c =>
-            string.Equals(c.Id, request.CategoryId, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(c.Name, request.CategoryId, StringComparison.OrdinalIgnoreCase));
+        var categoryName = CategoryResolver.ResolveName(categories, request.CategoryId, "loan");
+        if (categoryName is null)
+        {
+            return (null, CategoryResolver.NotFoundMessage);
+        }
 
-        var categoryName = matchedCategory?.Name ?? request.CategoryId.Trim();
         var bank = DomainMappers.NormalizeBank(request.Bank);
 
         return (

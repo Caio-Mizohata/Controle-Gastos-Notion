@@ -129,6 +129,19 @@ describe('Domain stores (API-backed)', () => {
     ]);
   });
 
+  it('reloads categories when a transaction changes category', async () => {
+    const { id, ...input } = transactionsStore.transactions()[0];
+    const updating = transactionsStore.update(id, { ...input, categoryId: 'cat-transferencia' });
+    const req = httpMock.expectOne(`/api/transactions/${id}`);
+    req.flush({ ...req.request.body, id });
+    await updating;
+
+    appRef.tick();
+    httpMock.expectOne('/api/categories').flush([]);
+    await appRef.whenStable();
+    expect(categoriesStore.categories()).toEqual([]);
+  });
+
   it('loads categories from API including Transferência', () => {
     expect(categoriesStore.transactionCategories().map((c) => c.name)).toContain('Transferência');
   });

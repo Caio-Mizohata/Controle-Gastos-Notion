@@ -124,6 +124,12 @@ export class Categories {
     try {
       if (event.id) {
         await this.categoriesStore.update(event.id, event.payload);
+        // Renaming changes the category id that the entries carry.
+        if (event.payload.scope === 'loan') {
+          this.loansStore.reload();
+        } else {
+          this.transactionsStore.reload();
+        }
         toast.success('Alterações salvas.');
         return;
       }
