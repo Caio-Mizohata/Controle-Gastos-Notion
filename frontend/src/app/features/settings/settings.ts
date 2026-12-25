@@ -21,6 +21,7 @@ import {
 import { IsoDatePipe } from '../../core/format';
 import { NotionColumnMapping, NotionDatabaseSummary, NotionPropertyInfo } from '../../core/models';
 import { NoticeDialog, PageHeader } from '../../shared';
+import { NotionPush } from './components/notion-push';
 
 interface DesktopUpdateStatus {
   readonly state: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error';
@@ -56,6 +57,7 @@ interface DesktopBridge {
     IsoDatePipe,
     PageHeader,
     NoticeDialog,
+    NotionPush,
   ],
   providers: [provideIcons({ lucideChevronLeft, lucideChevronRight, lucideRefreshCw })],
   templateUrl: './settings.html',
@@ -422,6 +424,7 @@ export class Settings {
           databaseId: id,
           databaseName: db?.title ?? current.databaseName,
           columnMapping: result.mappingCleared ? undefined : current.columnMapping,
+          pushEnabled: result.mappingCleared ? false : current.pushEnabled,
         });
         await this.loadNotionProperties(id);
         this._openNotice('Base selecionada', result.message, 'success');

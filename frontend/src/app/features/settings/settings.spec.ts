@@ -188,6 +188,9 @@ describe('Settings page', () => {
       message: 'Mapeamento salvo.',
     });
 
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    flushInitialApiRequests(httpMock);
     await fixture.whenStable();
     expect(store.settings().notion.databaseId).toBe('db-123');
     expect(store.settings().notion.columnMapping?.descriptionPropertyId).toBe('c_title');

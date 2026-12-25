@@ -39,6 +39,54 @@ export interface NotionIntegrationStatus {
   readonly lastSyncAt?: string;
   readonly statusMessage?: string;
   readonly columnMapping?: NotionColumnMapping;
+  /** Edits made in the app are sent to Notion. */
+  readonly pushEnabled?: boolean;
+}
+
+export interface NotionOutboxItem {
+  readonly jobId: number;
+  readonly operation: 'create' | 'update' | 'delete';
+  readonly status: 'conflict' | 'failed';
+  readonly title?: string;
+  readonly error?: string;
+  readonly updatedAt: string;
+}
+
+export interface NotionOutboxSummary {
+  readonly pending: number;
+  readonly paused: number;
+  readonly failed: number;
+  readonly conflicts: number;
+  readonly lastSentAt?: string;
+  readonly items: readonly NotionOutboxItem[];
+}
+
+export interface NotionVersion {
+  readonly title: string;
+  readonly date?: string;
+  readonly amountCents: number;
+  readonly type?: 'income' | 'expense';
+  readonly bank?: string;
+  readonly category?: string;
+}
+
+export interface NotionOutboxComparison {
+  readonly jobId: number;
+  readonly operation: NotionOutboxItem['operation'];
+  readonly error?: string;
+  readonly app?: NotionVersion;
+  readonly notion?: NotionVersion;
+}
+
+/** Which side is kept when the app and Notion disagree. */
+export type NotionChoice = 'postgres_wins' | 'notion_wins';
+
+export interface NotionNameDifference {
+  readonly transactionId: number;
+  readonly date: string;
+  readonly amountCents: number;
+  readonly appTitle: string;
+  readonly notionTitle: string;
 }
 
 export interface UserSettings {
