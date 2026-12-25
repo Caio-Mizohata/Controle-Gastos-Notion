@@ -59,7 +59,12 @@
         [style.transform]="'translateX(-' + activeSlide() * 100 + '%)'"
       >
         <!-- Bloco 1: Perfil -->
-        <div class="w-full shrink-0" [inert]="activeSlide() !== 0">
+        <div
+          class="w-full shrink-0"
+          [class.h-0]="activeSlide() !== 0"
+          [class.overflow-hidden]="activeSlide() !== 0"
+          [inert]="activeSlide() !== 0"
+        >
           <section hlmCard class="rounded-2xl shadow-none">
       <div hlmCardHeader class="pb-3">
         <h2 hlmCardTitle class="text-base font-semibold">Perfil</h2>
@@ -90,7 +95,12 @@
         </div>
 
         <!-- Bloco 2: Preferências -->
-        <div class="w-full shrink-0" [inert]="activeSlide() !== 1">
+        <div
+          class="w-full shrink-0"
+          [class.h-0]="activeSlide() !== 1"
+          [class.overflow-hidden]="activeSlide() !== 1"
+          [inert]="activeSlide() !== 1"
+        >
           <section hlmCard class="rounded-2xl shadow-none">
       <div hlmCardHeader class="pb-3">
         <h2 hlmCardTitle class="text-base font-semibold">Preferências</h2>
@@ -139,7 +149,12 @@
         </div>
 
         <!-- Bloco 3: Segurança -->
-        <div class="w-full shrink-0" [inert]="activeSlide() !== 2">
+        <div
+          class="w-full shrink-0"
+          [class.h-0]="activeSlide() !== 2"
+          [class.overflow-hidden]="activeSlide() !== 2"
+          [inert]="activeSlide() !== 2"
+        >
           <section hlmCard class="rounded-2xl shadow-none">
       <div hlmCardHeader class="pb-3">
         <h2 hlmCardTitle class="text-base font-semibold">Segurança</h2>
