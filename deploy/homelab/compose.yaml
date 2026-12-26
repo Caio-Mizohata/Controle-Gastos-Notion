@@ -1,0 +1,87 @@
+# Controle de Gastos no homelab. Passo a passo em README.md, nesta pasta.
+name: controle-gastos
+
+services:
+  api:
+    build: ../../backend
+    image: controle-gastos-api
+    container_name: controle-gastos-api
+    environment:
+      TZ: America/Sao_Paulo
+      DB_HOST: ${DB_HOST:-Postgres-Server}
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:?defina no .env}
+      DB_USER: ${DB_USER:?defina no .env}
+      DB_PASSWORD: ${DB_PASSWORD:?defina no .env}
+      AllowedHosts: ${GASTOS_HOST:?defina no .env};127.0.0.1
+      Auth__AllowedOrigins__0: https://${GASTOS_HOST}
+      Auth__KnownProxies__0: 172.30.50.10
+      Auth__AllowRegistration: ${ALLOW_REGISTRATION:-false}
+      Notion__SyncWorkerEnabled: ${NOTION_SYNC_WORKER:-false}
+    volumes:
+      - keys:/keys
+    networks:
+      server_network:
+      gastos_net:
+        aliases:
+          - api-interna
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    restart: unless-stopped
+
+  web:
+    build: ../../frontend
+    image: controle-gastos-web
+    container_name: controle-gastos-web
+    environment:
+      TZ: America/Sao_Paulo
+    networks:
+      server_network:
+      gastos_net:
+        ipv4_address: 172.30.50.10
+    depends_on:
+      - api
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+    logging: *logging
+    # Passa pelo nginx e pela API. O campo "database" da resposta mostra o estado do banco.
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+networks:
+  server_network:
+    external: true
+  gastos_net:
+    ipam:
+      config:
+        - subnet: 172.30.50.0/24
+
+volumes:
+  # Chaves que cifram o token do Notion. Perdê-las obriga a reconectar o Notion.
+  keys:
+    name: controle_gastos_keys
