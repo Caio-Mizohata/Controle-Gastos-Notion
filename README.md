@@ -1,290 +1,173 @@
 <div align="center">
 
-<img src="frontend/public/favicon.ico" alt="Controle de Gastos" width="72" height="72" />
+<img src="frontend/electron/icon.png" alt="Ícone do Controle de Gastos" width="96" height="96" />
 
-# Controle de Gastos (Notion)
+# Controle de Gastos
 
-Aplicação de gerenciamento de finanças pessoais (Web e Desktop) com sincronização via Notion e persistência em PostgreSQL.
+Finanças pessoais na web e no desktop, com dados em PostgreSQL e sincronização opcional com o Notion.
 
-> **Aviso:** este projeto ainda se encontra **em desenvolvimento** e pode sofrer alterações. A **versão desktop (Electron)** não é independente: ela exige que a **API `.NET`** esteja em execução (padrão `http://localhost:5130`) e conectada a um banco **PostgreSQL**.
+[![Versão](https://img.shields.io/github/v/release/Caio-Mizohata/Controle-Gastos-Notion?style=flat-square&label=vers%C3%A3o)](https://github.com/Caio-Mizohata/Controle-Gastos-Notion/releases/latest)
+![.NET 11](https://img.shields.io/badge/.NET-11-512BD4?style=flat-square&logo=dotnet&logoColor=white)
+![Angular 22](https://img.shields.io/badge/Angular-22-DD0031?style=flat-square&logo=angular&logoColor=white)
+![Electron 45](https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 
-<p>
-  <img src="https://img.shields.io/badge/.NET-11-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 11" />
-  <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
-  <img src="https://img.shields.io/badge/Dapper-2.1-0078D4?style=for-the-badge&logo=nuget&logoColor=white" alt="Dapper" />
-  <img src="https://img.shields.io/badge/Angular-22-DD0031?style=for-the-badge&logo=angular&logoColor=white" alt="Angular 22" />
-  <img src="https://img.shields.io/badge/TypeScript-6-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript 6" />
-</p>
-<p>
-  <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" />
-  <img src="https://img.shields.io/badge/Electron-45-47848F?style=for-the-badge&logo=electron&logoColor=white" alt="Electron 45" />
-  <img src="https://img.shields.io/badge/Vitest-5-6E9F18?style=for-the-badge&logo=vitest&logoColor=white" alt="Vitest 5" />
-  <img src="https://img.shields.io/badge/Notion_API-000000?style=for-the-badge&logo=notion&logoColor=white" alt="Notion API" />
-  <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions" />
-</p>
+[Como usar](#como-usar) • [Notion](#conectar-o-notion) • [App desktop](#app-desktop) • [Detalhes](#detalhes) • [Arquitetura](#arquitetura)
 
 </div>
 
----
+## Como usar
 
-## Stack
+Você precisa do [.NET 11 SDK](https://dotnet.microsoft.com/download), do [Node.js](https://nodejs.org/) (22.22.3+, 24.15+ ou 26+) e do [PostgreSQL](https://www.postgresql.org/download/).
 
-- **Backend:** ASP.NET Core Minimal API (`.NET 11`) + Dapper + Npgsql (`PostgreSQL`)
-- **Frontend:** Angular `22` + Tailwind CSS `4` + spartan/ui + Vitest `5`
-- **Desktop:** Electron `45` + electron-builder (`Windows` NSIS, `macOS` `.dmg` e `Linux` `.deb`)
-- **Integração:** Notion API (importação, envio de transações e mapeamento dinâmico de colunas)
-
-## Funcionalidades
-
-- **Visão geral (navegação mensal):** totais de receitas e despesas, comparativo receitas × despesas dos últimos 6 meses, despesas por categoria, ritmo de gastos acumulado vs. mês anterior, ranking de categorias, calendário de gastos e maiores gastos do mês (todos com tooltip interativo).
-- **Movimentações, Receitas e Despesas:** listagem, filtros, criação, edição e exclusão.
-- **Empréstimos e Categorias:** criação, edição e exclusão.
-- **Contas de usuário:** cadastro (fechado por padrão) e login na web e no desktop.
-- **Integração com Notion:** seleção da base de dados, mapeamento de colunas, importação sob demanda e envio opcional das transações criadas, editadas ou excluídas no app, com resolução de conflitos.
-- **Configurações:** perfil do usuário e definição do dia de início do mês financeiro.
-- **Atualizações do app desktop:** verificação, download e instalação de novas versões diretamente em **Configurações**.
-
-### Limitações atuais
-
-- **Importação do Notion:** traz apenas páginas ainda não presentes no banco. Edições e exclusões feitas depois no Notion não chegam ao app.
-- **Envio ao Notion:** só transações, desligado por padrão. Empréstimos não são enviados. Renomear uma categoria mudando só acentos ou maiúsculas não altera a opção no Notion: renomeie-a também lá.
-- **Transferências entre contas próprias** contam como receita e despesa nos totais e gráficos.
-- **Acesso por conta:** a API exige login, e cada conta vê só os próprios dados. Não exponha a porta `5130` na rede sem HTTPS.
-
-## Pré-requisitos
-
-- [.NET 11 SDK](https://dotnet.microsoft.com/)
-- [Node.js](https://nodejs.org/) (com `npm`)
-- PostgreSQL (local ou remoto)
-
-## Instalação e Configuração
-
-### 1. Clonar o repositório
+**1. Baixe o projeto e crie o banco**
 
 ```bash
 git clone https://github.com/Caio-Mizohata/Controle-Gastos-Notion.git
 cd Controle-Gastos-Notion
-```
-
-### 2. Criar o banco de dados PostgreSQL
-
-Crie um banco vazio e aplique o schema inicial:
-
-```bash
-createdb controle_gastos
-psql -d controle_gastos -f backend/database/schema.sql
-```
-
-Use o mesmo nome em `DB_NAME` no passo 4. O script cria o schema `money_os`, as tabelas, a view `vw_resumo_mensal` e os índices. Se você já usa uma versão anterior, siga [Atualizando de uma versão anterior](#atualizando-de-uma-versão-anterior).
-
-### 3. Criar a integração no Notion
-
-1. Acesse [notion.so/my-integrations](https://www.notion.so/my-integrations) e crie uma **integração interna** (*Internal integration*).
-2. Copie o **Internal Integration Secret** (`ntn_...`).
-3. Na sua base do Notion, abra **`...` → Connections / Conexões** e compartilhe a base com a integração.
-
-### 4. Configurar variáveis de ambiente do backend
-
-```bash
+createdb -U postgres controle_gastos
+psql -U postgres -d controle_gastos -f backend/database/schema.sql
 cp backend/.env.example backend/.env
 ```
 
-Preencha em `backend/.env`:
+**2. Edite o `backend/.env`**
 
-- `DB_HOST` (padrão `localhost`), `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` *(ou `ConnectionStrings__NotionFinanceiro`)*
-- `Auth__AllowRegistration` *(`true` só para criar sua conta; depois volte para `false`)*
+Use `DB_NAME=controle_gastos` e `DB_USER=postgres` (o usuário do passo 1), preencha `DB_PASSWORD` com a senha dele e mude `Auth__AllowRegistration` para `true`.
 
-> **Atenção:** nunca faça commit de arquivos `.env`.
-
-### 5. Instalar dependências
-
-```bash
-# Backend
-dotnet restore backend/ControleGastos.slnx
-
-# Frontend (web + Electron)
-cd frontend
-npm install
-```
-
-### 6. Criar a conta, conectar o Notion e mapear colunas
-
-Com backend e frontend em execução:
-
-1. Abra o app e clique em **Criar conta** (só aparece com `Auth__AllowRegistration=true`). Depois volte a opção para `false` e reinicie a API.
-2. Acesse **Configurações → Integração com o Notion**.
-3. Cole o token da integração e clique em **Conectar**.
-4. Clique em **Carregar bases**, selecione a base e clique em **Salvar base**.
-5. Revise o **Mapeamento de colunas** sugerido (Descrição, Data, Valor, Tipo, Banco, Categoria e valores de Tipo para receita) e clique em **Salvar mapeamento**.
-6. Clique em **Sincronizar agora**.
-7. Opcional: clique em **Ativar envio** para que as transações do app também sejam gravadas no Notion.
-
-## Atualizando de uma versão anterior
-
-Só para quem já tem um banco em uso. Instalações novas não precisam das migrações: o `schema.sql` já inclui tudo, mas executá-lo de novo **não** atualiza um banco existente.
-
-1. Pare a API e faça um **backup** do banco.
-2. Atualize o código com `git pull`.
-3. Aplique, em ordem, só as migrações de `backend/database/migrations/` que faltam:
-
-| Migração | Já foi aplicada se existir | Antes de aplicar |
-|---|---|---|
-| `001_auth.sql` | a tabela `money_os.usuarios` | — |
-| `002_user_isolation.sql` | a coluna `user_id` em `money_os.ccn_transacoes` | ter exatamente **uma** conta, que ficará com os dados existentes |
-| `003_notion_outbox.sql` | a tabela `money_os.notion_outbox` | — |
-
-```bash
-psql -v ON_ERROR_STOP=1 -d controle_gastos -f backend/database/migrations/003_notion_outbox.sql
-```
-
-4. Inicie a API.
-
-Use o usuário dono das tabelas. Cada migração roda em uma transação: se der erro, nada muda.
-
-> **Se faltar a `002`:** depois da `001`, inicie a API com `Auth__AllowRegistration=true`, crie a sua conta, pare a API, volte a opção para `false` e só então aplique a `002` e a `003`.
-
-## Executando o Projeto
-
-> **Importante:** a API .NET precisa estar ativa na porta `5130` tanto para a versão **web** quanto para a versão **desktop**.
-
-### Backend (API .NET)
+**3. Inicie a API**
 
 ```bash
 cd backend/src/ControleGastos.Api
 dotnet run
 ```
 
-- Health check: `http://localhost:5130/api/health`
-
-### Frontend Web (Angular)
+**4. Em outro terminal, inicie o app**
 
 ```bash
 cd frontend
+npm install
 npm start
 ```
 
-- Disponível em `http://localhost:4200` (proxy de `/api` → `http://localhost:5130`).
+**5. Crie a sua conta**
 
-### Frontend Desktop (Electron)
+Abra `http://localhost:4200` e clique em **Criar conta**. Depois, volte `Auth__AllowRegistration` para `false` e reinicie a API.
 
-```bash
-cd frontend
+### Conectar o Notion
 
-# Desenvolvimento (Angular + Electron com hot reload)
-npm run desktop:dev
+1. Crie uma integração interna em [notion.so/my-integrations](https://www.notion.so/my-integrations) e copie o token.
+2. Na sua base do Notion, abra **`...` → Conexões** e adicione a integração.
+3. No app, em **Configurações → Integração com o Notion**, cole o token e clique em **Conectar**. Depois, escolha e salve a base, revise o mapeamento de colunas e clique em **Salvar mapeamento**.
+4. Clique em **Sincronizar agora** para importar. Para também gravar no Notion as transações do app, clique em **Ativar envio**.
 
-# Build desempacotado para teste rápido (gera frontend/release/)
-npm run desktop:build
+### App desktop
 
-# Gerar instalador (Windows NSIS no Windows; macOS .dmg arm64 em um Mac Apple Silicon; Linux .deb no Linux)
-npm run desktop:dist
-```
+Baixe o instalador na [página de releases](https://github.com/Caio-Mizohata/Controle-Gastos-Notion/releases/latest): `.exe` (Windows), `.dmg` (macOS com Apple Silicon) ou `.deb` (Linux `amd64`).
 
-- Para apontar o app desktop para outra API, defina `CONTROLE_GASTOS_API_URL` (padrão: `http://localhost:5130`). Fora do próprio computador, o endereço precisa usar HTTPS.
+> **Importante:** O app desktop precisa da API em execução. Ele usa `http://localhost:5130`; para outro endereço, com HTTPS, defina `CONTROLE_GASTOS_API_URL`.
 
-### Servir a versão web em produção
+No macOS, a primeira abertura é bloqueada porque o app não tem certificado da Apple. Libere em **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**.
 
-Sirva o resultado de `npm run build` e o caminho `/api` na mesma origem, com HTTPS, e envie estes cabeçalhos (o app desktop já os aplica):
+## Detalhes
 
-```text
-Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
-X-Content-Type-Options: nosniff
-Referrer-Policy: no-referrer
-```
+### Limitações
 
-Inclua a origem do site em `Auth__AllowedOrigins__0` e o host da API em `AllowedHosts`.
+- A importação traz só páginas novas. Edições e exclusões feitas depois no Notion não chegam ao app.
+- O envio vale só para transações, não para empréstimos.
+- Transferências entre contas próprias contam como receita e despesa.
 
-Para rodar com Docker em um servidor próprio, atrás do Tailscale, siga [`deploy/homelab/README.md`](deploy/homelab/README.md).
+### Docker
 
-## Publicar uma versão desktop
+Para testar tudo em um só computador, com banco e HTTPS incluídos, siga o guia [Simulando um homelab](deploy/homelab/README.md). Se você já tem um PostgreSQL e um proxy, siga os passos abaixo.
 
-O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é disparado quando uma tag `v*` é enviada ao GitHub. Ele cria a release como rascunho, compila os instaladores do **Windows**, do **macOS** e do **Linux** (`.deb`), envia os arquivos a esse rascunho e só publica quando os oito estão lá. A tag precisa ser igual à versão de `frontend/package.json`. Se um build falhar, a release continua em rascunho: use **Re-run failed jobs** no Actions.
-
-1. Atualize `version` em `frontend/package.json` e faça o commit.
-2. Crie e envie a tag correspondente:
-
-   ```bash
-   git tag v1.4.2
-   git push origin v1.4.2
-   ```
-
-3. Acompanhe a geração na aba **Actions → Release Desktop**.
-
-No app instalado, as atualizações ficam em **Configurações → Atualizações do aplicativo**. No Windows o app baixa e instala; no Linux também, pedindo a senha de administrador; no macOS ele avisa da nova versão e abre a página de download.
-
-### Instalar no macOS
-
-1. Baixe o `.dmg`. Só há versão `arm64`, para Macs com Apple Silicon (Macs Intel não são suportados).
-2. Arraste o app para **Aplicativos** e abra. O app não é assinado com certificado da Apple, então o macOS bloqueia a primeira abertura.
-3. Libere em **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**.
-
-Depois de atualizar, o macOS pode pedir acesso às Chaves para ler a sessão salva.
-
-Um app aberto pelo Finder não lê as variáveis do terminal. Para apontar para outra API, abra assim:
+Antes, crie o banco com o `schema.sql`, como no passo 1 de [Como usar](#como-usar). Depois, na raiz do projeto:
 
 ```bash
-open -a "Controle de Gastos" --env CONTROLE_GASTOS_API_URL=https://sua-api.exemplo.com
+docker network create server_network
+cd deploy/homelab
+cp .env.example .env
 ```
 
-### Instalar no Linux (Debian, Ubuntu, Linux Mint)
+Edite o `.env`:
 
-Só há versão `amd64` (64 bits, Intel/AMD). Baixe o `.deb` e, na pasta do download:
+| Variável | Valor |
+|---|---|
+| `GASTOS_HOST` | endereço do app, sem `https://` |
+| `DB_HOST` | endereço do PostgreSQL visto pelos containers (`localhost` não funciona) |
+| `DB_NAME`, `DB_USER`, `DB_PASSWORD` | nome e credenciais do banco |
+| `ALLOW_REGISTRATION` | `true` só para criar a sua conta |
+| `NOTION_SYNC_WORKER` | `true` para enviar transações ao Notion |
+
+Inicie os containers e confira se a resposta traz `"database":"connected"`:
 
 ```bash
-sudo apt install ./Controle-de-Gastos-1.4.2-amd64.deb
+docker compose up -d --build
+docker exec controle-gastos-web wget -qO- http://127.0.0.1/api/health
 ```
 
-O app aparece no menu, em **Escritório**. Ele precisa da API rodando no próprio computador, ou de um endereço HTTPS em `CONTROLE_GASTOS_API_URL`. Para manter a sessão entre aberturas, o chaveiro do sistema precisa estar ativo (no Mint com Cinnamon já vem).
+O Compose não publica portas. Para abrir o app, use um proxy com HTTPS ligado à `server_network`, apontando para `controle-gastos-web:80`. Depois de mudar o `.env`, rode `docker compose up -d`.
 
-## Testes e Build
+> **Atenção:** Não deixe duas cópias do mesmo banco com o envio ao Notion ativado: os lançamentos podem ficar duplicados. E não use `docker compose down -v`, que apaga as chaves do token do Notion.
+
+### Backup e senha
+
+Faça backup do banco e da pasta `~/.controle-gastos/keys` (no Docker, o volume `controle_gastos_keys`). Sem essas chaves, é preciso reconectar o Notion.
+
+Para redefinir uma senha esquecida, em `backend/src/ControleGastos.Api`:
 
 ```bash
-# Backend
+dotnet run -- reset-password voce@exemplo.com
+```
+
+### Atualizando de uma versão anterior
+
+Pare a API, faça backup do banco e rode `git pull`. Depois aplique com `psql -U <usuário> -v ON_ERROR_STOP=1 -d <banco> -f <arquivo>`, em ordem e com o usuário dono das tabelas, só as migrações de `backend/database/migrations/` que faltam:
+
+| Migração | Já foi aplicada se existir |
+|---|---|
+| `001_auth.sql` | a tabela `money_os.usuarios` |
+| `002_user_isolation.sql` | a coluna `user_id` em `money_os.ccn_transacoes` |
+| `003_notion_outbox.sql` | a tabela `money_os.notion_outbox` |
+
+A `002` exige exatamente uma conta, que ficará com os dados existentes. Se ainda não houver nenhuma, aplique a `001`, inicie a API com `Auth__AllowRegistration=true` e crie a sua no app. Depois, pare a API, volte a opção para `false` e aplique a `002` e a `003`.
+
+### Testes
+
+```bash
 cd backend
 dotnet test
 
-# Frontend
-cd frontend
+cd ../frontend
 npm test
-npm run test:electron
-npm run build
 ```
 
-Os testes não acessam o banco real nem a API do Notion. Os que precisam de PostgreSQL são ignorados sem `TEST_POSTGRES`, uma connection string definida como variável de ambiente ou em `backend/.env.test`.
+Os testes que precisam de PostgreSQL só rodam com `TEST_POSTGRES` definida.
 
-> **Atenção:** esses testes apagam o schema `money_os`. Use um banco separado, com nome terminado em `_teste`.
+> **Atenção:** Esses testes apagam o schema `money_os`. Use um banco separado, com nome terminado em `_teste`.
 
-## Estrutura do Projeto
+### Publicar uma versão desktop
+
+Atualize `version` em `frontend/package.json`, faça o commit e envie uma tag igual a ela, com `v` na frente (`vX.Y.Z`). O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) gera os instaladores e publica a release.
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+    Web["Web<br/>Angular"] -->|/api| API["API<br/>ASP.NET Core + Dapper"]
+    Desktop["Desktop<br/>Electron + Angular"] -->|/api| API
+    API --> DB[("PostgreSQL")]
+    API <-->|importação e envio| Notion["Notion API"]
+```
+
+O backend segue **Vertical Slice Architecture**, com o código organizado por funcionalidade. O envio ao Notion passa por uma fila no banco, por isso salvar uma transação não depende de o Notion estar disponível.
 
 ```text
-.github/workflows/               # release automática do app desktop
 backend/
-├── database/                    # schema inicial e migrações do PostgreSQL
-├── src/ControleGastos.Api/
-│   ├── Features/<Nome>/         # contratos, repositório (SQL) e rotas por feature
-│   ├── Common/                  # conexão, períodos, logs e segurança
-│   └── Program.cs               # DI e registro das rotas
-└── tests/ControleGastos.Api.Tests/
+├── database/                    # schema inicial e migrações
+├── src/ControleGastos.Api/      # API, com uma pasta por feature
+└── tests/
 frontend/
-├── electron/                    # janela desktop, auto-update e ícones
-├── libs/ui/                     # componentes spartan/ui
-└── src/app/
-    ├── core/                    # modelos, HTTP, stores e formatação
-    ├── features/                # uma pasta por tela
-    ├── layout/                  # menu lateral e cabeçalho
-    └── shared/                  # componentes e gráficos reutilizáveis
+├── electron/                    # app desktop
+└── src/app/                     # telas, stores e componentes
+deploy/homelab/                  # execução com Docker
 ```
-
-O backend adota **Vertical Slice Architecture**, organizando o código por funcionalidade em vez de camadas técnicas.
-
-## Onde ficam os dados
-
-- **Movimentações:** PostgreSQL (`money_os`).
-- **Perfil, preferências, senha (hash), token do Notion (cifrado), base selecionada e mapeamento:** tabela `money_os.usuarios`.
-- **Chaves que cifram o token do Notion:** `~/.controle-gastos/keys` na máquina que executa a API (configurável via `DataProtection:KeysPath`).
-
-## Documentação interna
-
-- [`CLAUDE.md`](CLAUDE.md): mapa de rotas, endpoints, stores e componentes.
-- [`backend/CLAUDE.md`](backend/CLAUDE.md): regras de banco, conversões e sincronização.
-- [`frontend/CLAUDE.md`](frontend/CLAUDE.md): convenções do Angular.
