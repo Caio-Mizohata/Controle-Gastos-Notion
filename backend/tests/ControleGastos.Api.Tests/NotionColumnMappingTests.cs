@@ -141,7 +141,7 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
             stateStore,
             new FreeUserLock());
 
-        var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
+        var result = await service.PullAsync(TestAuth.UserId, "ntn_token");
 
         Assert.False(result.Ok);
         Assert.Contains("colunas mapeadas não existem mais", result.Message);
@@ -168,7 +168,7 @@ public sealed class NotionColumnMappingTests : IClassFixture<WebApplicationFacto
             stateStore,
             new FreeUserLock());
 
-        await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
+        await service.PullAsync(TestAuth.UserId, "ntn_token");
 
         Assert.Contains("11111111-1111-1111-1111-111111111111", requestedUrl);
     }

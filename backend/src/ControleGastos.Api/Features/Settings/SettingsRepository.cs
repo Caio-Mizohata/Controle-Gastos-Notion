@@ -41,7 +41,8 @@ public sealed class SettingsRepository(
                     ? "Não foi possível ler o token salvo. Conecte o Notion novamente."
                     : null,
                 ColumnMapping: state.Notion.ColumnMapping,
-                PushEnabled: state.Notion.PushEnabled));
+                PushEnabled: state.Notion.PushEnabled,
+                Loans: state.Notion.Loans));
     }
 
     public async Task<UserSettingsDto> UpdateAsync(

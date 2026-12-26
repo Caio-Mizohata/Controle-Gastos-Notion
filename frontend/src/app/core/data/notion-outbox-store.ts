@@ -1,16 +1,18 @@
 import { httpResource } from '@angular/common/http';
-import { computed, inject, linkedSignal, Service } from '@angular/core';
+import { computed, inject, Injector, linkedSignal, Service } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Session } from '../auth/session';
 import { API_BASE_URL, ApiClient } from '../http';
 import {
   NotionChoice,
+  NotionEntity,
   NotionNameDifference,
   NotionOutboxComparison,
   NotionOutboxSummary,
 } from '../models';
 import { CategoriesStore } from './categories-store';
 import { DashboardStore } from './dashboard-store';
+import { LoansStore } from './loans-store';
 import { SettingsStore } from './settings-store';
 import { TransactionsStore } from './transactions-store';
 
@@ -34,21 +36,21 @@ export class NotionOutboxStore {
   private readonly _transactions = inject(TransactionsStore);
   private readonly _categories = inject(CategoriesStore);
   private readonly _dashboard = inject(DashboardStore);
+  private readonly _injector = inject(Injector);
 
   private readonly _limit = linkedSignal<string | null, number>({
     source: this._session.userId,
     computation: () => PAGE_SIZE,
   });
 
-  /** Token, database and mapping are configured. */
-  readonly available = computed(() => {
-    const notion = this._settings.settings().notion;
-    return notion.connected && Boolean(notion.databaseId) && Boolean(notion.columnMapping);
-  });
-  readonly enabled = computed(() => Boolean(this._settings.settings().notion.pushEnabled));
+  /** The queue is shared: one configured entity is enough to read it. */
+  readonly queueAvailable = computed(
+    () => this.isAvailable('transaction') || this.isAvailable('loan'),
+  );
+  readonly anyEnabled = computed(() => this.isEnabled('transaction') || this.isEnabled('loan'));
 
   private readonly _resource = httpResource<NotionOutboxSummary>(() =>
-    this._session.authenticated() && this.available()
+    this._session.authenticated() && this.queueAvailable()
       ? { url: `${this._baseUrl}/sync/notion/outbox`, params: { limit: this._limit() } }
       : undefined,
   );
@@ -71,10 +73,22 @@ export class NotionOutboxStore {
     this._limit.update((limit) => Math.min(limit + PAGE_SIZE, MAX_ITEMS));
   }
 
-  async setEnabled(enabled: boolean): Promise<string> {
-    const result = await firstValueFrom(this._api.setNotionPush(enabled));
-    this._settings.setNotionStatus({
-      ...this._settings.settings().notion,
+  /** Token, database and mapping of the entity are configured. */
+  isAvailable(entity: NotionEntity): boolean {
+    const { databaseId, columnMapping } = this._settings.notionBinding(entity);
+    return (
+      this._settings.settings().notion.connected && Boolean(databaseId) && Boolean(columnMapping)
+    );
+  }
+
+  isEnabled(entity: NotionEntity): boolean {
+    return Boolean(this._settings.notionBinding(entity).pushEnabled);
+  }
+
+  async setEnabled(enabled: boolean, entity: NotionEntity): Promise<string> {
+    const result = await firstValueFrom(this._api.setNotionPush(enabled, entity));
+    this._settings.setNotionBinding(entity, {
+      ...this._settings.notionBinding(entity),
       pushEnabled: result.enabled,
     });
     this.reload();
@@ -120,6 +134,8 @@ export class NotionOutboxStore {
     this.reload();
     if (choice === 'notion_wins') {
       this._transactions.reload();
+      // Resolved here so that opening the settings does not fetch the loans.
+      this._injector.get(LoansStore).reload();
       this._categories.reload();
       this._dashboard.reload();
     }

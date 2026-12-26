@@ -303,6 +303,22 @@
 
     <div hlmCardContent class="flex flex-col gap-4">
       @if (settingsStore.settings().notion.connected) {
+        <div hlmField>
+          <span hlmFieldLabel id="notion-entity-label">O que você quer sincronizar?</span>
+          <hlm-toggle-group
+            type="single"
+            variant="outline"
+            class="grid w-full grid-cols-2"
+            aria-labelledby="notion-entity-label"
+            [nullable]="false"
+            [value]="notionEntity()"
+            (valueChange)="onNotionEntityChange($event)"
+          >
+            <button type="button" hlmToggleGroupItem value="transaction">Movimentações</button>
+            <button type="button" hlmToggleGroupItem value="loan">Empréstimos</button>
+          </hlm-toggle-group>
+        </div>
+
         <div
           class="flex flex-col gap-3 rounded-lg border border-border bg-secondary/50 p-4 sm:flex-row sm:items-center sm:justify-between"
         >
@@ -310,9 +326,10 @@
             <p class="font-medium text-foreground">
               Workspace: {{ settingsStore.settings().notion.workspaceName }}
             </p>
-            @if (settingsStore.settings().notion.databaseName) {
+            @if (notionBinding().databaseName; as databaseName) {
               <p class="text-xs text-muted-foreground">
-                Base: {{ settingsStore.settings().notion.databaseName }}
+                {{ notionEntity() === 'loan' ? 'Base de empréstimos' : 'Base de movimentações' }}:
+                {{ databaseName }}
               </p>
             }
           </div>
@@ -350,9 +367,11 @@
         <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="text-sm font-semibold">Base de dados</h3>
+              <h3 class="text-sm font-semibold">
+                {{ notionEntity() === 'loan' ? 'Base de empréstimos' : 'Base de movimentações' }}
+              </h3>
               <p class="text-xs text-muted-foreground">
-                Escolha a base compartilhada com sua integração. Se nenhuma for selecionada, será usada a do arquivo .env.
+                Escolha a base compartilhada com sua integração. Movimentações e empréstimos usam bases diferentes.
               </p>
             </div>
             <button
@@ -380,7 +399,12 @@
                   (valueChange)="onDatabaseChange($event)"
                 >
                   @for (db of notionDatabases(); track db.id) {
-                    <option hlmNativeSelectOption [value]="db.id">{{ db.title }}</option>
+                    <option hlmNativeSelectOption [value]="db.id">
+                      {{ db.title }}
+                      @if (db.id === otherDatabaseId()) {
+                        ({{ notionEntity() === 'loan' ? 'em uso em Movimentações' : 'em uso em Empréstimos' }})
+                      }
+                    </option>
                   }
                 </hlm-native-select>
               </div>
@@ -401,13 +425,13 @@
         </div>
 
         <!-- Mapeamento de colunas -->
-        @if (selectedDatabaseId() || settingsStore.settings().notion.databaseId) {
+        @if (selectedDatabaseId()) {
           <div class="flex flex-col gap-3 rounded-lg border border-border p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 class="text-sm font-semibold">Mapeamento de colunas</h3>
                 <p class="text-xs text-muted-foreground">
-                  Use esta opção se a sua base do Notion tiver nomes de colunas diferentes do padrão. Aqui você indica qual coluna corresponde a cada campo do aplicativo (Descrição, Data, Valor, Tipo, Banco e Categoria) e quais valores de Tipo contam como receita. Se não configurar, a importação tenta reconhecer as colunas automaticamente pelo nome.
+                  Use esta opção se a sua base do Notion tiver nomes de colunas diferentes do padrão. Aqui você indica qual coluna corresponde a cada campo do aplicativo. Se não configurar, a importação tenta reconhecer as colunas automaticamente pelo nome.
                 </p>
               </div>
               <button
@@ -469,19 +493,61 @@
                   </hlm-native-select>
                 </div>
 
-                <div hlmField>
-                  <label hlmFieldLabel for="map-type">Tipo (opcional)</label>
-                  <hlm-native-select
-                    selectId="map-type"
-                    [value]="mapTypeId()"
-                    (valueChange)="mapTypeId.set($event ?? '')"
-                  >
-                    <option hlmNativeSelectOption value="">Sem coluna (padrão: Despesa)</option>
-                    @for (col of textSelectColumns(); track col.id) {
-                      <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
-                    }
-                  </hlm-native-select>
-                </div>
+                @if (notionEntity() === 'transaction') {
+                  <div hlmField>
+                    <label hlmFieldLabel for="map-type">Tipo (opcional)</label>
+                    <hlm-native-select
+                      selectId="map-type"
+                      [value]="mapTypeId()"
+                      (valueChange)="mapTypeId.set($event ?? '')"
+                    >
+                      <option hlmNativeSelectOption value="">Sem coluna (padrão: Despesa)</option>
+                      @for (col of textSelectColumns(); track col.id) {
+                        <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
+                      }
+                    </hlm-native-select>
+                  </div>
+                } @else {
+                  <div hlmField>
+                    <label hlmFieldLabel for="map-person">Pessoa (opcional)</label>
+                    <hlm-native-select
+                      selectId="map-person"
+                      [value]="mapPersonId()"
+                      (valueChange)="mapPersonId.set($event ?? '')"
+                    >
+                      <option hlmNativeSelectOption value="">Sem coluna (padrão: em branco)</option>
+                      @for (col of textSelectColumns(); track col.id) {
+                        <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
+                      }
+                    </hlm-native-select>
+                  </div>
+                  <div hlmField>
+                    <label hlmFieldLabel for="map-status">Situação (opcional)</label>
+                    <hlm-native-select
+                      selectId="map-status"
+                      [value]="mapStatusId()"
+                      (valueChange)="mapStatusId.set($event ?? '')"
+                    >
+                      <option hlmNativeSelectOption value="">Sem coluna (padrão: Não pago)</option>
+                      @for (col of statusColumns(); track col.id) {
+                        <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
+                      }
+                    </hlm-native-select>
+                  </div>
+                  <div hlmField>
+                    <label hlmFieldLabel for="map-payment">Forma de pagamento (opcional)</label>
+                    <hlm-native-select
+                      selectId="map-payment"
+                      [value]="mapPaymentMethodId()"
+                      (valueChange)="mapPaymentMethodId.set($event ?? '')"
+                    >
+                      <option hlmNativeSelectOption value="">Sem coluna (padrão: Pix)</option>
+                      @for (col of textSelectColumns(); track col.id) {
+                        <option hlmNativeSelectOption [value]="col.id">{{ col.name }} ({{ col.type }})</option>
+                      }
+                    </hlm-native-select>
+                  </div>
+                }
 
                 <div hlmField>
                   <label hlmFieldLabel for="map-bank">Banco (opcional)</label>
@@ -512,18 +578,20 @@
                 </div>
               </div>
 
-              <div hlmField>
-                <label hlmFieldLabel for="map-income-values">Valores de Tipo que significam receita</label>
-                <input
-                  hlmInput
-                  id="map-income-values"
-                  type="text"
-                  placeholder="Receita, Entrada, Income"
-                  [value]="incomeTypeValuesText()"
-                  (input)="onIncomeValuesInput($event)"
-                />
-                <p hlmFieldDescription>Separe múltiplos valores por vírgula.</p>
-              </div>
+              @if (notionEntity() === 'transaction') {
+                <div hlmField>
+                  <label hlmFieldLabel for="map-income-values">Valores de Tipo que significam receita</label>
+                  <input
+                    hlmInput
+                    id="map-income-values"
+                    type="text"
+                    placeholder="Receita, Entrada, Income"
+                    [value]="incomeTypeValuesText()"
+                    (input)="onIncomeValuesInput($event)"
+                  />
+                  <p hlmFieldDescription>Separe múltiplos valores por vírgula.</p>
+                </div>
+              }
 
               <div class="flex justify-end">
                 <button
@@ -543,7 +611,7 @@
           </div>
         }
 
-        <app-notion-push />
+        <app-notion-push [entity]="notionEntity()" />
       } @else {
         <div hlmField>
           <label hlmFieldLabel for="notion-token">Token de integração</label>

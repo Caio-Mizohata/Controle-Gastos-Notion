@@ -81,6 +81,24 @@ describe('NotionPush', () => {
     expect(button('Desativar envio')).toBeTruthy();
   });
 
+  it('switches the loans without touching the transactions', async () => {
+    const { databaseId, columnMapping } = READY;
+    const notion = { ...READY, loans: { databaseId, columnMapping, pushEnabled: false } };
+    await render(TEST_OUTBOX, notion);
+    fixture.componentRef.setInput('entity', 'loan');
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('Comparar nomes');
+
+    button('Ativar envio').click();
+    httpMock
+      .expectOne('/api/integrations/notion/push?entity=loan')
+      .flush({ enabled: true, message: 'Envio ativado.' });
+    await settle(TEST_OUTBOX, notion);
+
+    const saved = TestBed.inject(SettingsStore).settings().notion;
+    expect([saved.pushEnabled, saved.loans?.pushEnabled]).toEqual([true, true]);
+  });
+
   it('shows both sides of a conflict and keeps the chosen one', async () => {
     await render({
       ...TEST_OUTBOX,

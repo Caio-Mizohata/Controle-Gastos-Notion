@@ -1,4 +1,13 @@
-import { Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  Injector,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { email, form, FormField, minLength, required, submit, validate } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { NgIcon, provideIcons } from '@ng-icons/core';
@@ -10,16 +19,23 @@ import { HlmFieldImports } from '@spartan-ng/helm/field';
 import { HlmInputImports } from '@spartan-ng/helm/input';
 import { HlmNativeSelectImports } from '@spartan-ng/helm/native-select';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
+import { HlmToggleGroupImports } from '@spartan-ng/helm/toggle-group';
 import {
   AuthStore,
   CategoriesStore,
   DashboardStore,
+  LoansStore,
   NotionIntegration,
   SettingsStore,
   TransactionsStore,
 } from '../../core/data';
 import { IsoDatePipe } from '../../core/format';
-import { NotionColumnMapping, NotionDatabaseSummary, NotionPropertyInfo } from '../../core/models';
+import {
+  NotionColumnMapping,
+  NotionDatabaseSummary,
+  NotionEntity,
+  NotionPropertyInfo,
+} from '../../core/models';
 import { NoticeDialog, PageHeader } from '../../shared';
 import { NotionPush } from './components/notion-push';
 
@@ -42,6 +58,12 @@ interface DesktopBridge {
   onUpdateStatus?(callback: (status: DesktopUpdateStatus) => void): () => void;
 }
 
+const EMPTY_MAPPING: NotionColumnMapping = {
+  descriptionPropertyId: '',
+  datePropertyId: '',
+  amountPropertyId: '',
+};
+
 @Component({
   selector: 'app-settings',
   imports: [
@@ -54,6 +76,7 @@ interface DesktopBridge {
     HlmButtonImports,
     HlmBadgeImports,
     HlmSpinnerImports,
+    HlmToggleGroupImports,
     IsoDatePipe,
     PageHeader,
     NoticeDialog,
@@ -70,6 +93,7 @@ export class Settings {
   private readonly _transactionsStore = inject(TransactionsStore);
   private readonly _categoriesStore = inject(CategoriesStore);
   private readonly _dashboardStore = inject(DashboardStore);
+  private readonly _injector = inject(Injector);
   private readonly _destroyRef = inject(DestroyRef);
 
   private readonly _desktop = (globalThis as { desktop?: DesktopBridge }).desktop;
@@ -135,7 +159,25 @@ export class Settings {
   protected readonly savingMapping = signal(false);
 
   protected readonly notionDatabases = signal<readonly NotionDatabaseSummary[]>([]);
-  protected readonly selectedDatabaseId = signal('');
+
+  /** Everything below the choice (base, columns, import and sending) is about this entity. */
+  protected readonly notionEntity = signal<NotionEntity>('transaction');
+  protected readonly notionBinding = computed(() =>
+    this.settingsStore.notionBinding(this.notionEntity()),
+  );
+  /** Belongs to the other entity: choosing it moves it. */
+  protected readonly otherDatabaseId = computed(
+    () =>
+      this.settingsStore.notionBinding(this.notionEntity() === 'loan' ? 'transaction' : 'loan')
+        .databaseId,
+  );
+  private readonly _defaultDatabaseId = computed(
+    () =>
+      this.notionBinding().databaseId ??
+      this.notionDatabases().find((db) => db.id !== this.otherDatabaseId())?.id ??
+      '',
+  );
+  protected readonly selectedDatabaseId = linkedSignal(() => this._defaultDatabaseId());
   protected readonly notionProperties = signal<readonly NotionPropertyInfo[]>([]);
 
   protected readonly mapDescriptionId = signal('');
@@ -144,6 +186,9 @@ export class Settings {
   protected readonly mapTypeId = signal('');
   protected readonly mapBankId = signal('');
   protected readonly mapCategoryId = signal('');
+  protected readonly mapPersonId = signal('');
+  protected readonly mapStatusId = signal('');
+  protected readonly mapPaymentMethodId = signal('');
   protected readonly incomeTypeValuesText = signal('Receita, Entrada, Income');
 
   protected readonly descriptionColumns = computed(() =>
@@ -164,6 +209,11 @@ export class Settings {
         p.type === 'rich_text',
     ),
   );
+  protected readonly statusColumns = computed(() =>
+    this.notionProperties().filter(
+      (p) => p.type === 'checkbox' || this.textSelectColumns().includes(p),
+    ),
+  );
 
   // Aviso com botão OK
   protected readonly noticeOpen = signal(false);
@@ -178,11 +228,13 @@ export class Settings {
         name: current.profile.name,
       });
       this.monthStartDayDraft.set(current.preferences.monthStartDay);
-      if (current.notion.databaseId && !this.selectedDatabaseId()) {
-        this.selectedDatabaseId.set(current.notion.databaseId);
-      }
-      if (current.notion.columnMapping) {
-        this._applyMappingDraft(current.notion.columnMapping);
+    });
+
+    // Apart from the one above, so that changing the entity keeps what was typed in the profile.
+    effect(() => {
+      const { columnMapping } = this.notionBinding();
+      if (columnMapping) {
+        this._applyMappingDraft(columnMapping);
       }
     });
 
@@ -350,14 +402,29 @@ export class Settings {
     }
   }
 
+  protected onNotionEntityChange(value: unknown): void {
+    if ((value !== 'transaction' && value !== 'loan') || value === this.notionEntity()) {
+      return;
+    }
+    this.notionEntity.set(value);
+    this.notionProperties.set([]);
+    this._applyMappingDraft(EMPTY_MAPPING);
+  }
+
   protected async syncNotion(): Promise<void> {
+    const entity = this.notionEntity();
     this.syncingNotion.set(true);
     try {
-      const result = await this._notionIntegration.syncNow();
+      const result = await this._notionIntegration.syncNow(entity);
       if (result.ok) {
-        this._transactionsStore.reload();
+        if (entity === 'loan') {
+          // Resolved here so that opening the settings does not fetch the loans.
+          this._injector.get(LoansStore).reload();
+        } else {
+          this._transactionsStore.reload();
+          this._dashboardStore.reload();
+        }
         this._categoriesStore.reload();
-        this._dashboardStore.reload();
         this.settingsStore.reload();
         this._openNotice('Sincronização concluída', result.message, 'success');
       } else {
@@ -388,12 +455,6 @@ export class Settings {
       const result = await this._notionIntegration.listDatabases();
       if (result.ok) {
         this.notionDatabases.set(result.databases);
-        const currentId = this.settingsStore.settings().notion.databaseId;
-        if (currentId) {
-          this.selectedDatabaseId.set(currentId);
-        } else if (result.databases.length > 0 && !this.selectedDatabaseId()) {
-          this.selectedDatabaseId.set(result.databases[0].id);
-        }
       } else {
         this._openNotice('Falha ao listar bases', result.message, 'error');
       }
@@ -414,13 +475,16 @@ export class Settings {
     }
 
     const db = this.notionDatabases().find((d) => d.id === id);
+    const entity = this.notionEntity();
     this.savingDatabase.set(true);
     try {
-      const result = await this._notionIntegration.selectDatabase(id, db?.title);
+      const result = await this._notionIntegration.selectDatabase(id, db?.title, entity);
       if (result.ok) {
-        const current = this.settingsStore.settings().notion;
-        this.settingsStore.setNotionStatus({
-          ...current,
+        if (result.otherReleased) {
+          this.settingsStore.setNotionBinding(entity === 'loan' ? 'transaction' : 'loan', {});
+        }
+        const current = this.settingsStore.notionBinding(entity);
+        this.settingsStore.setNotionBinding(entity, {
           databaseId: id,
           databaseName: db?.title ?? current.databaseName,
           columnMapping: result.mappingCleared ? undefined : current.columnMapping,
@@ -437,7 +501,7 @@ export class Settings {
   }
 
   protected async loadNotionProperties(databaseId?: string): Promise<void> {
-    const id = (databaseId ?? this.selectedDatabaseId() ?? this.settingsStore.settings().notion.databaseId ?? '').trim();
+    const id = (databaseId ?? this.selectedDatabaseId()).trim();
     if (!id) {
       this._openNotice('Selecione uma base', 'Escolha uma base do Notion antes de mapear as colunas.', 'error');
       return;
@@ -445,10 +509,13 @@ export class Settings {
 
     this.loadingProperties.set(true);
     try {
-      const result = await this._notionIntegration.getDatabaseProperties(id);
+      const result = await this._notionIntegration.getDatabaseProperties(
+        id,
+        this.notionEntity(),
+      );
       if (result.ok) {
         this.notionProperties.set(result.properties);
-        const saved = this.settingsStore.settings().notion.columnMapping;
+        const saved = this.notionBinding().columnMapping;
         if (saved) {
           this._applyMappingDraft(saved);
         } else if (result.suggestedMapping) {
@@ -472,23 +539,31 @@ export class Settings {
       .map((v) => v.trim())
       .filter((v) => v.length > 0);
 
+    const entity = this.notionEntity();
     const payload: NotionColumnMapping = {
       descriptionPropertyId: this.mapDescriptionId(),
       datePropertyId: this.mapDateId(),
       amountPropertyId: this.mapAmountId(),
-      typePropertyId: this.mapTypeId() || null,
       bankPropertyId: this.mapBankId() || null,
       categoryPropertyId: this.mapCategoryId() || null,
-      incomeTypeValues: incomeValues.length > 0 ? incomeValues : null,
+      ...(entity === 'loan'
+        ? {
+            personPropertyId: this.mapPersonId() || null,
+            statusPropertyId: this.mapStatusId() || null,
+            paymentMethodPropertyId: this.mapPaymentMethodId() || null,
+          }
+        : {
+            typePropertyId: this.mapTypeId() || null,
+            incomeTypeValues: incomeValues.length > 0 ? incomeValues : null,
+          }),
     };
 
     this.savingMapping.set(true);
     try {
-      const result = await this._notionIntegration.saveColumnMapping(payload);
+      const result = await this._notionIntegration.saveColumnMapping(payload, entity);
       if (result.ok) {
-        const current = this.settingsStore.settings().notion;
-        this.settingsStore.setNotionStatus({
-          ...current,
+        this.settingsStore.setNotionBinding(entity, {
+          ...this.settingsStore.notionBinding(entity),
           columnMapping: result.mapping ?? payload,
         });
         this._openNotice('Mapeamento salvo', result.message, 'success');
@@ -507,6 +582,9 @@ export class Settings {
     this.mapTypeId.set(mapping.typePropertyId ?? '');
     this.mapBankId.set(mapping.bankPropertyId ?? '');
     this.mapCategoryId.set(mapping.categoryPropertyId ?? '');
+    this.mapPersonId.set(mapping.personPropertyId ?? '');
+    this.mapStatusId.set(mapping.statusPropertyId ?? '');
+    this.mapPaymentMethodId.set(mapping.paymentMethodPropertyId ?? '');
     if (mapping.incomeTypeValues && mapping.incomeTypeValues.length > 0) {
       this.incomeTypeValuesText.set(mapping.incomeTypeValues.join(', '));
     }

@@ -276,10 +276,9 @@ public sealed class CategoriesRepository(
         if (!string.Equals(current.Name, command.Name, StringComparison.Ordinal))
         {
             var isLoan = string.Equals(current.Scope, "loan", StringComparison.OrdinalIgnoreCase);
-            if (!isLoan)
-            {
-                queued = await EnqueueRenameAsync(conn, tx, userId, current.Name, command.Name, cancellationToken);
-            }
+            queued = isLoan
+                ? await EnqueueLoanRenameAsync(conn, tx, userId, current.Name, command.Name, cancellationToken)
+                : await EnqueueRenameAsync(conn, tx, userId, current.Name, command.Name, cancellationToken);
 
             var cascadeSql = isLoan
                 ? """
@@ -348,6 +347,42 @@ public sealed class CategoriesRepository(
                 new NotionTransactionData(
                     row.descricao, row.data_transacao, row.tipo, Math.Abs(row.valor), row.banco, row.categoria),
                 [NotionFields.Category]))
+            .ToList();
+        return await outbox.EnqueueAsync(conn, tx, userId, changes, cancellationToken);
+    }
+
+    private async Task<bool> EnqueueLoanRenameAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        Guid userId,
+        string oldName,
+        string newName,
+        CancellationToken cancellationToken)
+    {
+        var rows = await conn.QueryAsync<NotionLoanRow>(new CommandDefinition(
+            $"""
+            SELECT {NotionLoanRow.Columns}
+            FROM money_os.emprestimos
+            WHERE user_id = @UserId
+              AND (LOWER(TRIM(categoria)) = LOWER(TRIM(@OldName))
+                OR (LOWER(TRIM(@OldName)) = 'transferência' AND LOWER(TRIM(categoria)) = 'transferencia'))
+            ORDER BY id
+            FOR UPDATE
+            """,
+            new { UserId = userId, OldName = oldName },
+            tx,
+            cancellationToken: cancellationToken));
+
+        var newCategory = DomainMappers.NormalizeCategoryName(newName);
+        var changes = rows
+            .Where(row => DomainMappers.NormalizeCategoryName(row.categoria) != newCategory)
+            .Select(row => new NotionChange(
+                row.id,
+                row.notion_id,
+                NotionJobOperation.Update,
+                row.ToData(),
+                [NotionFields.Category],
+                NotionEntity.Loan))
             .ToList();
         return await outbox.EnqueueAsync(conn, tx, userId, changes, cancellationToken);
     }

@@ -50,13 +50,17 @@ public static class NotionEndpoints
                 ct);
 
             // A new token replaces one that Notion may have refused.
-            if (current.PushEnabled)
+            foreach (var entity in NotionEntity.All)
             {
-                await outbox.ResumeAsync(user.GetRequiredUserId(), ct);
-                signal.Notify();
-            }
+                var binding = current.Binding(entity);
+                if (binding.PushEnabled)
+                {
+                    await outbox.ResumeAsync(user.GetRequiredUserId(), entity, ct);
+                    signal.Notify();
+                }
 
-            schemaCache.Invalidate(user.GetRequiredUserId(), current.DatabaseId);
+                schemaCache.Invalidate(user.GetRequiredUserId(), binding.DatabaseId);
+            }
 
             var workspace = check.WorkspaceName ?? "Notion";
             return Results.Ok(new NotionConnectionResponse(
@@ -77,7 +81,10 @@ public static class NotionEndpoints
                 user.GetRequiredUserId(),
                 new NotionState(),
                 ct);
-            await outbox.PauseAsync(user.GetRequiredUserId(), ct);
+            foreach (var entity in NotionEntity.All)
+            {
+                await outbox.PauseAsync(user.GetRequiredUserId(), entity, ct);
+            }
 
             return Results.Ok(new NotionConnectionResponse(
                 Ok: true,
@@ -115,8 +122,14 @@ public static class NotionEndpoints
             INotionOutboxRepository outbox,
             NotionSchemaCache schemaCache,
             ClaimsPrincipal user,
-            CancellationToken ct) =>
+            CancellationToken ct,
+            string entity = NotionEntity.Transaction) =>
         {
+            if (!NotionEntity.All.Contains(entity))
+            {
+                return UnknownEntity();
+            }
+
             var rawId = (request.DatabaseId ?? string.Empty).Trim();
             if (!Guid.TryParse(rawId, out var parsed))
             {
@@ -124,12 +137,23 @@ public static class NotionEndpoints
             }
 
             var normalizedId = parsed.ToString("D");
-            var current = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
+            var notion = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
+
+            // A shared database would be imported twice, so choosing it here releases it there.
+            var other = entity == NotionEntity.Loan ? NotionEntity.Transaction : NotionEntity.Loan;
+            var otherReleased = string.Equals(
+                notion.Binding(other).DatabaseId, normalizedId, StringComparison.OrdinalIgnoreCase);
+            if (otherReleased)
+            {
+                notion = notion.With(other, new NotionBinding());
+            }
+
+            var current = notion.Binding(entity);
             var changedDatabase = !string.Equals(current.DatabaseId, normalizedId, StringComparison.OrdinalIgnoreCase);
 
             await store.SaveNotionAsync(
                 user.GetRequiredUserId(),
-                current with
+                notion.With(entity, current with
                 {
                     DatabaseId = normalizedId,
                     DatabaseName = string.IsNullOrWhiteSpace(request.DatabaseName)
@@ -139,13 +163,18 @@ public static class NotionEndpoints
 
                     // Sending needs a mapping, and the new database has none yet.
                     PushEnabled = !changedDatabase && current.PushEnabled,
-                },
+                }),
                 ct);
+
+            if (otherReleased)
+            {
+                await outbox.PauseAsync(user.GetRequiredUserId(), other, ct);
+            }
 
             if (changedDatabase)
             {
-                await outbox.PauseAsync(user.GetRequiredUserId(), ct);
-                await outbox.MoveToDatabaseAsync(user.GetRequiredUserId(), normalizedId, ct);
+                await outbox.PauseAsync(user.GetRequiredUserId(), entity, ct);
+                await outbox.MoveToDatabaseAsync(user.GetRequiredUserId(), entity, normalizedId, ct);
                 schemaCache.Invalidate(user.GetRequiredUserId(), normalizedId);
             }
 
@@ -155,7 +184,12 @@ public static class NotionEndpoints
                 databaseName = request.DatabaseName?.Trim(),
                 mappingCleared = changedDatabase,
                 pushDisabled = changedDatabase && current.PushEnabled,
-                message = changedDatabase
+                otherReleased,
+                message = otherReleased
+                    ? entity == NotionEntity.Loan
+                        ? "Base de empréstimos salva. Ela estava em Movimentações, que ficou sem base: escolha outra lá."
+                        : "Base de movimentações salva. Ela estava em Empréstimos, que ficou sem base: escolha outra lá."
+                    : changedDatabase
                     ? current.PushEnabled
                         ? "Base do Notion atualizada. Salve o mapeamento de colunas e ative o envio novamente."
                         : "Base do Notion atualizada. Confira o mapeamento de colunas."
@@ -170,8 +204,14 @@ public static class NotionEndpoints
             ClaimsPrincipal user,
             ISecretProtector protector,
             INotionApiClient notionClient,
-            CancellationToken ct) =>
+            CancellationToken ct,
+            string entity = NotionEntity.Transaction) =>
         {
+            if (!NotionEntity.All.Contains(entity))
+            {
+                return UnknownEntity();
+            }
+
             // The id goes into the Notion API path, so only a GUID is accepted.
             if (!Guid.TryParse(id, out var databaseId))
             {
@@ -189,6 +229,11 @@ public static class NotionEndpoints
             }
 
             var result = await notionClient.GetDatabasePropertiesAsync(token, databaseId.ToString("D"), ct);
+            if (entity == NotionEntity.Loan)
+            {
+                result = result with { SuggestedMapping = NotionPageParser.SuggestLoanMapping(result.Properties) };
+            }
+
             return result.Ok
                 ? Results.Ok(result)
                 : Results.BadRequest(new { message = result.Message });
@@ -200,8 +245,14 @@ public static class NotionEndpoints
             IUserSettingsStore store,
             NotionSchemaCache schemaCache,
             ClaimsPrincipal user,
-            CancellationToken ct) =>
+            CancellationToken ct,
+            string entity = NotionEntity.Transaction) =>
         {
+            if (!NotionEntity.All.Contains(entity))
+            {
+                return UnknownEntity();
+            }
+
             if (string.IsNullOrWhiteSpace(request.DescriptionPropertyId) ||
                 string.IsNullOrWhiteSpace(request.DatePropertyId) ||
                 string.IsNullOrWhiteSpace(request.AmountPropertyId))
@@ -212,22 +263,30 @@ public static class NotionEndpoints
                 });
             }
 
+            var isLoan = entity == NotionEntity.Loan;
             var normalizedMapping = new NotionColumnMapping(
                 DescriptionPropertyId: request.DescriptionPropertyId.Trim(),
                 DatePropertyId: request.DatePropertyId.Trim(),
                 AmountPropertyId: request.AmountPropertyId.Trim(),
-                TypePropertyId: string.IsNullOrWhiteSpace(request.TypePropertyId) ? null : request.TypePropertyId.Trim(),
-                BankPropertyId: string.IsNullOrWhiteSpace(request.BankPropertyId) ? null : request.BankPropertyId.Trim(),
-                CategoryPropertyId: string.IsNullOrWhiteSpace(request.CategoryPropertyId) ? null : request.CategoryPropertyId.Trim(),
-                IncomeTypeValues: request.IncomeTypeValues?
+                TypePropertyId: isLoan ? null : TrimToNull(request.TypePropertyId),
+                BankPropertyId: TrimToNull(request.BankPropertyId),
+                CategoryPropertyId: TrimToNull(request.CategoryPropertyId),
+                IncomeTypeValues: isLoan ? null : request.IncomeTypeValues?
                     .Select(v => v.Trim())
                     .Where(v => !string.IsNullOrEmpty(v))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList());
+                    .ToList(),
+                PersonPropertyId: isLoan ? TrimToNull(request.PersonPropertyId) : null,
+                StatusPropertyId: isLoan ? TrimToNull(request.StatusPropertyId) : null,
+                PaymentMethodPropertyId: isLoan ? TrimToNull(request.PaymentMethodPropertyId) : null);
 
-            var current = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
-            await store.SaveNotionAsync(user.GetRequiredUserId(), current with { ColumnMapping = normalizedMapping }, ct);
-            schemaCache.Invalidate(user.GetRequiredUserId(), current.DatabaseId);
+            var notion = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
+            var binding = notion.Binding(entity);
+            await store.SaveNotionAsync(
+                user.GetRequiredUserId(),
+                notion.With(entity, binding with { ColumnMapping = normalizedMapping }),
+                ct);
+            schemaCache.Invalidate(user.GetRequiredUserId(), binding.DatabaseId);
 
             return Results.Ok(new
             {
@@ -242,8 +301,14 @@ public static class NotionEndpoints
             ClaimsPrincipal user,
             ISecretProtector protector,
             INotionSyncService syncService,
-            CancellationToken ct) =>
+            CancellationToken ct,
+            string entity = NotionEntity.Transaction) =>
         {
+            if (!NotionEntity.All.Contains(entity))
+            {
+                return UnknownEntity();
+            }
+
             var notion = (await store.LoadAsync(user.GetRequiredUserId(), ct)).Notion;
             var token = protector.Unprotect(user.GetRequiredUserId(), notion.EncryptedToken);
             if (string.IsNullOrWhiteSpace(token))
@@ -254,7 +319,7 @@ public static class NotionEndpoints
                 });
             }
 
-            var result = await syncService.PullTransactionsAsync(user.GetRequiredUserId(), token, ct);
+            var result = await syncService.PullAsync(user.GetRequiredUserId(), token, entity, ct);
             if (!result.Ok)
             {
                 return Results.BadRequest(new { message = result.Message });
@@ -275,4 +340,9 @@ public static class NotionEndpoints
 
         return api;
     }
+
+    internal static IResult UnknownEntity() =>
+        Results.BadRequest(new { message = "Use 'transaction' ou 'loan' em entity." });
+
+    private static string? TrimToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

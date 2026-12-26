@@ -22,7 +22,7 @@ Complementa o mapa da raiz (`../CLAUDE.md`: endpoints, arquivos, comandos).
 - `user_id` vem de `HttpContext.User.GetRequiredUserId()`, nunca do body ou da query.
 - Fora de `localhost`, configurar `AllowedHosts`, `Auth:AllowedOrigins` e, atrás de proxy, `Auth:KnownProxies` (sem ele, todos os clientes dividem o mesmo limite por IP).
 - Senha esquecida: `dotnet run -- reset-password <email>` (pede a senha no terminal). **Altera o banco configurado.**
-- O banco precisa das migrações `001_auth.sql`, `002_user_isolation.sql` e `003_notion_outbox.sql`, aplicadas manualmente **antes** de rodar o backend que as usa. Mudança no schema: nova migração **e** `schema.sql`; `MigrationTests` compara os dois.
+- O banco precisa das migrações `001_auth.sql`, `002_user_isolation.sql`, `003_notion_outbox.sql` e `004_notion_loans.sql`, aplicadas manualmente **antes** de rodar o backend que as usa. Mudança no schema: nova migração **e** `schema.sql`; `MigrationTests` compara os dois.
 - Chaves que cifram o token do Notion: `DataProtection:KeysPath` (padrão `~/.controle-gastos/keys`). Perdê-las obriga a reconectar o Notion. Só no Windows elas são cifradas em disco (DPAPI); em outros sistemas, restringir o acesso à pasta.
 
 ## Testes
@@ -44,7 +44,7 @@ Todas as tabelas de domínio e a view têm também `user_id` (omitido abaixo).
 | `ccn_sync_logs` | `modo, lidos_fonte, inseridos_banco, ignorados_existentes, executado_em` |
 | `emprestimos` | `id, notion_id, despesa, data, valor, categoria, tipo_pagamento, banco, pessoa, situacao, criado_em` (`situacao`: `Pago`/`Não Pago`) |
 | `categorias` | `id, nome, scope, kind, criado_em` (`scope`: `transaction`/`loan`; `kind`: `income`/`expense`/`both`); chave `(user_id, id, scope)` |
-| `notion_outbox` | fila de envio ao Notion: `transaction_id` (sem FK), `operation`, `status`, `expected_valor`, `changed_fields`, `sent_at`, `sent_snapshot` |
+| `notion_outbox` | fila de envio ao Notion: `entity` (`transaction`/`loan`), `transaction_id` (id da transação ou do empréstimo, sem FK), `operation`, `status`, `expected_valor`, `changed_fields`, `sent_at`, `sent_snapshot` |
 | `usuarios` | conta, `senha_hash` (Argon2id), preferências e conexão com o Notion (token cifrado) |
 | `sessoes` | `token_hash, user_id, criado_em, expira_em, expira_max_em` |
 | `vw_resumo_mensal` | `mes_referencia, total_receitas, total_despesas`; usada pelo dashboard só quando `monthStartDay == 1` |
@@ -68,7 +68,9 @@ Todas as tabelas de domínio e a view têm também `user_id` (omitido abaixo).
 ## Envio ao Notion (`notion_outbox`)
 
 - Opção por usuário (`notion_push_enabled`), desligada por padrão. Desligada, nada é enfileirado. Trocar de base desliga o envio.
-- Toda escrita em `ccn_transacoes` feita pelo usuário chama `INotionOutboxRepository.EnqueueAsync` **na mesma transação SQL**, com a linha já bloqueada (`FOR UPDATE`), e `NotionOutboxSignal.Notify()` só depois do commit. Ordem dos bloqueios: linha da transação, depois os jobs.
+- Empréstimos usam a mesma fila (`entity = 'loan'`), com base, mapeamento e opção próprios (`notion_loan_*` em `usuarios`, `NotionState.Binding`). Uma base só pertence a um lado: escolhê-la no outro a transfere e pausa a fila de quem a perdeu. `PullAsync` com `entity = loan` importa para `emprestimos`. Os ids das duas tabelas se repetem: todo SQL da fila por `transaction_id` filtra também `entity`.
+- Coluna Situação sem as opções Pago/Não Pago faz o envio falhar com aviso, em vez de ignorar o campo.
+- Toda escrita em `ccn_transacoes` ou `emprestimos` feita pelo usuário chama `INotionOutboxRepository.EnqueueAsync` **na mesma transação SQL**, com a linha já bloqueada (`FOR UPDATE`), e `NotionOutboxSignal.Notify()` só depois do commit. Ordem dos bloqueios: linha da transação, depois os jobs.
 - `expected_valor` é o valor que o Notion ainda tem; ao agrupar edições, vale o mais antigo. Valor diferente vira `conflict`, e o usuário decide.
 - Worker, pull, resolução de conflito e aplicação de nomes usam a mesma trava por usuário (`NotionUserLock`). O CRUD nunca a usa nem espera o Notion.
 - `create` com `sent_at` e sem resposta é incerto: o worker procura a página antes de criar outra. Só uma recusa do Notion (4xx) limpa `sent_at`.

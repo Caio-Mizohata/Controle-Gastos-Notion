@@ -75,7 +75,7 @@ Abra `https://gastos.localhost`. O navegador avisa que o certificado não é con
 2. Volte `ALLOW_REGISTRATION` para `false` no `.env`.
 3. Rode `docker compose up -d` para aplicar.
 
-Para conectar o Notion, siga o [README principal](../../README.md#conectar-o-notion). O envio de transações também exige `NOTION_SYNC_WORKER=true` no `.env`.
+Para conectar o Notion, siga o [README principal](../../README.md#conectar-o-notion). O envio de transações e empréstimos também exige `NOTION_SYNC_WORKER=true` no `.env`.
 
 > **Atenção:** duas cópias do mesmo banco com o envio ligado podem duplicar lançamentos no Notion.
 

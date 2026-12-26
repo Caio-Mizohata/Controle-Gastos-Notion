@@ -19,12 +19,19 @@ public static class NotionOutboxEndpoints
             NotionOutboxSignal signal,
             ISecretProtector protector,
             ClaimsPrincipal user,
-            CancellationToken ct) =>
+            CancellationToken ct,
+            string entity = NotionEntity.Transaction) =>
         {
+            if (!NotionEntity.All.Contains(entity))
+            {
+                return NotionEndpoints.UnknownEntity();
+            }
+
             var userId = user.GetRequiredUserId();
             var notion = (await store.LoadAsync(userId, ct)).Notion;
-            var ready = !string.IsNullOrEmpty(notion.DatabaseId) &&
-                notion.ColumnMapping is not null &&
+            var binding = notion.Binding(entity);
+            var ready = !string.IsNullOrEmpty(binding.DatabaseId) &&
+                binding.ColumnMapping is not null &&
                 !string.IsNullOrWhiteSpace(protector.Unprotect(userId, notion.EncryptedToken));
             if (request.Enabled && !ready)
             {
@@ -34,15 +41,15 @@ public static class NotionOutboxEndpoints
                 });
             }
 
-            await store.SaveNotionAsync(userId, notion with { PushEnabled = request.Enabled }, ct);
+            await store.SaveNotionAsync(userId, notion.With(entity, binding with { PushEnabled = request.Enabled }), ct);
             if (request.Enabled)
             {
-                await outbox.ResumeAsync(userId, ct);
+                await outbox.ResumeAsync(userId, entity, ct);
                 signal.Notify();
             }
             else
             {
-                await outbox.PauseAsync(userId, ct);
+                await outbox.PauseAsync(userId, entity, ct);
             }
 
             return Results.Ok(new
@@ -84,13 +91,14 @@ public static class NotionOutboxEndpoints
         {
             var userId = user.GetRequiredUserId();
             var notion = (await store.LoadAsync(userId, ct)).Notion;
-            if (!notion.PushEnabled)
+            var enabled = NotionEntity.All.Where(entity => notion.Binding(entity).PushEnabled).ToList();
+            if (enabled.Count == 0)
             {
                 return Results.BadRequest(new { message = "Ative o envio ao Notion antes de tentar novamente." });
             }
 
             // With sending on, a job is only paused because Notion refused the access.
-            var count = await outbox.RetryAsync(userId, includePaused: true, ct);
+            var count = await outbox.RetryAsync(userId, enabled, ct);
             signal.Notify();
             return Results.Ok(new { count, message = $"{count} alteração(ões) de volta à fila." });
         })

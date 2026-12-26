@@ -5,6 +5,8 @@ import { Session } from '../auth/session';
 import { formatIsoDateParts, getLastNPeriods, getPeriodRange } from '../format';
 import { API_BASE_URL, ApiClient } from '../http';
 import {
+  NotionBinding,
+  NotionEntity,
   NotionIntegrationStatus,
   UserPreferences,
   UserProfile,
@@ -88,6 +90,30 @@ export class SettingsStore {
   setNotionStatus(notion: NotionIntegrationStatus): void {
     const next: UserSettings = { ...this.settings(), notion };
     this._resource.set(next);
+  }
+
+  notionBinding(entity: NotionEntity): NotionBinding {
+    const { notion } = this.settings();
+    if (entity === 'loan') {
+      return notion.loans ?? {};
+    }
+    const { databaseId, databaseName, columnMapping, pushEnabled } = notion;
+    return { databaseId, databaseName, columnMapping, pushEnabled };
+  }
+
+  setNotionBinding(entity: NotionEntity, binding: NotionBinding): void {
+    const { notion } = this.settings();
+    this.setNotionStatus(
+      entity === 'loan'
+        ? { ...notion, loans: binding }
+        : {
+            ...notion,
+            databaseId: binding.databaseId,
+            databaseName: binding.databaseName,
+            columnMapping: binding.columnMapping,
+            pushEnabled: binding.pushEnabled,
+          },
+    );
   }
 
   async changePassword(currentPassword: string, newPassword: string): Promise<{ message: string }> {

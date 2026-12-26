@@ -5,14 +5,28 @@ using System.Text.Json.Nodes;
 
 namespace ControleGastos.Api.Tests;
 
-/// <summary>A small in-memory Notion behind the real HTTP clients, with one database.</summary>
+/// <summary>A small in-memory Notion behind the real HTTP clients. Every database has the columns of transactions, except LoanDatabaseId.</summary>
 internal sealed class FakeNotion : HttpMessageHandler
 {
     public const string DatabaseId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
     public const string OtherDatabaseId = "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee";
 
-    private static readonly (string Name, string Id, string Type)[] Columns =
+    public const string LoanDatabaseId = "cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee";
+
+    private static readonly (string Name, string Id, string Type)[] TransactionColumns =
         [("Item", "t", "title"), ("Data", "d", "date"), ("Valor", "v", "number"), ("Categoria", "c", "select")];
+
+    private static readonly (string Name, string Id, string Type)[] LoanColumns =
+    [
+        .. TransactionColumns, ("Pessoa", "p", "rich_text"), ("Situação", "s", "status"),
+        ("Tipo de Pagamento", "f", "select"),
+    ];
+
+    /// <summary>Options of the loans' status column, which the API cannot create.</summary>
+    public string[] StatusOptions { get; set; } = ["Pago", "Não pago"];
+
+    private static (string Name, string Id, string Type)[] ColumnsOf(string databaseId) =>
+        databaseId == LoanDatabaseId ? LoanColumns : TransactionColumns;
 
     public ConcurrentDictionary<Guid, JsonObject> Pages { get; } = [];
     public ConcurrentQueue<string> Requests { get; } = [];
@@ -38,6 +52,11 @@ internal sealed class FakeNotion : HttpMessageHandler
     public static string Title(JsonObject page) => (string)page["properties"]!["Item"]!["title"]![0]!["plain_text"]!;
     public static decimal Amount(JsonObject page) => (decimal)page["properties"]!["Valor"]!["number"]!;
     public static string? Category(JsonObject page) => (string?)page["properties"]!["Categoria"]!["select"]?["name"];
+    public static string? Status(JsonObject page) => (string?)page["properties"]!["Situação"]!["status"]?["name"];
+    public static string? PaymentMethod(JsonObject page) =>
+        (string?)page["properties"]!["Tipo de Pagamento"]!["select"]?["name"];
+    public static string? Person(JsonObject page) =>
+        (string?)page["properties"]!["Pessoa"]!["rich_text"]?[0]?["plain_text"];
     public static void SetAmount(JsonObject page, decimal amount) => page["properties"]!["Valor"]!["number"] = amount;
     public static void SetTitle(JsonObject page, string title) =>
         page["properties"]!["Item"]!["title"]![0]!["plain_text"] = title;
@@ -75,9 +94,17 @@ internal sealed class FakeNotion : HttpMessageHandler
                 return Json(new JsonObject { ["name"] = "Workspace" });
             case "databases" when method == HttpMethod.Get:
                 var schema = new JsonObject();
-                foreach (var (name, id, type) in Columns)
+                foreach (var (name, id, type) in ColumnsOf(path[1]))
                 {
                     schema[name] = new JsonObject { ["id"] = id, ["name"] = name, ["type"] = type };
+                    if (type == "status")
+                    {
+                        schema[name]!["status"] = new JsonObject
+                        {
+                            ["options"] = new JsonArray(
+                                StatusOptions.Select(o => (JsonNode)new JsonObject { ["name"] = o }).ToArray()),
+                        };
+                    }
                 }
 
                 return Json(new JsonObject { ["properties"] = schema });
@@ -114,7 +141,7 @@ internal sealed class FakeNotion : HttpMessageHandler
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
         var properties = new JsonObject();
-        foreach (var (name, columnId, type) in Columns)
+        foreach (var (name, columnId, type) in ColumnsOf(databaseId))
         {
             properties[name] = new JsonObject
             {
@@ -152,7 +179,7 @@ internal sealed class FakeNotion : HttpMessageHandler
         {
             foreach (var (type, content) in value!.AsObject())
             {
-                page["properties"]![name]![type] = type == "title"
+                page["properties"]![name]![type] = type is "title" or "rich_text"
                     ? new JsonArray(new JsonObject { ["plain_text"] = (string)content![0]!["text"]!["content"]! })
                     : content?.DeepClone();
             }

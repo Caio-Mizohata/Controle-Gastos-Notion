@@ -12,6 +12,7 @@ import {
   NotionChoice,
   NotionColumnMapping,
   NotionDatabaseSummary,
+  NotionEntity,
   NotionNameDifference,
   NotionOutboxComparison,
   NotionPropertyInfo,
@@ -21,6 +22,11 @@ import {
 } from '../models';
 import { API_BASE_URL } from './api-config';
 import { SKIP_ERROR_TOAST } from './api-error.interceptor';
+
+/** The API assumes transactions when the entity is omitted. */
+function entityOptions(entity: NotionEntity): { params?: { entity: NotionEntity } } {
+  return entity === 'transaction' ? {} : { params: { entity } };
+}
 
 export interface NotionConnectionResponse {
   readonly ok: boolean;
@@ -193,43 +199,64 @@ export class ApiClient {
   selectNotionDatabase(
     databaseId: string,
     databaseName?: string,
+    entity: NotionEntity = 'transaction',
   ): Observable<{
     readonly databaseId: string;
     readonly databaseName?: string;
     readonly mappingCleared: boolean;
+    readonly otherReleased?: boolean;
     readonly message: string;
   }> {
     return this._http.put<{
       readonly databaseId: string;
       readonly databaseName?: string;
       readonly mappingCleared: boolean;
+      readonly otherReleased?: boolean;
       readonly message: string;
-    }>(`${this._baseUrl}/integrations/notion/database`, { databaseId, databaseName });
+    }>(
+      `${this._baseUrl}/integrations/notion/database`,
+      { databaseId, databaseName },
+      entityOptions(entity),
+    );
   }
 
-  getNotionDatabaseProperties(databaseId: string): Observable<NotionDatabasePropertiesResponse> {
+  getNotionDatabaseProperties(
+    databaseId: string,
+    entity: NotionEntity = 'transaction',
+  ): Observable<NotionDatabasePropertiesResponse> {
     return this._http.get<NotionDatabasePropertiesResponse>(
       `${this._baseUrl}/integrations/notion/databases/${encodeURIComponent(databaseId)}/properties`,
+      entityOptions(entity),
     );
   }
 
   saveNotionColumnMapping(
     mapping: NotionColumnMapping,
+    entity: NotionEntity = 'transaction',
   ): Observable<{ readonly mapping: NotionColumnMapping; readonly message: string }> {
     return this._http.put<{ readonly mapping: NotionColumnMapping; readonly message: string }>(
       `${this._baseUrl}/integrations/notion/mapping`,
       mapping,
+      entityOptions(entity),
     );
   }
 
-  pullNotionSync(): Observable<{ message: string }> {
-    return this._http.post<{ message: string }>(`${this._baseUrl}/sync/notion/pull`, {});
+  pullNotionSync(entity: NotionEntity = 'transaction'): Observable<{ message: string }> {
+    return this._http.post<{ message: string }>(
+      `${this._baseUrl}/sync/notion/pull`,
+      {},
+      entityOptions(entity),
+    );
   }
 
-  setNotionPush(enabled: boolean): Observable<{ enabled: boolean; message: string }> {
+  setNotionPush(
+    enabled: boolean,
+    entity: NotionEntity = 'transaction',
+  ): Observable<{ enabled: boolean; message: string }> {
     return this._http.put<{ enabled: boolean; message: string }>(
       `${this._baseUrl}/integrations/notion/push`,
       { enabled },
+      entityOptions(entity),
     );
   }
 

@@ -11,7 +11,23 @@ public sealed record NotionState(
     string? DatabaseId = null,
     string? DatabaseName = null,
     NotionColumnMapping? ColumnMapping = null,
-    bool PushEnabled = false);
+    bool PushEnabled = false,
+    NotionBinding? Loans = null)
+{
+    public NotionBinding Binding(string entity) => entity == NotionEntity.Loan
+        ? Loans ?? new NotionBinding()
+        : new NotionBinding(DatabaseId, DatabaseName, ColumnMapping, PushEnabled);
+
+    public NotionState With(string entity, NotionBinding binding) => entity == NotionEntity.Loan
+        ? this with { Loans = binding }
+        : this with
+        {
+            DatabaseId = binding.DatabaseId,
+            DatabaseName = binding.DatabaseName,
+            ColumnMapping = binding.ColumnMapping,
+            PushEnabled = binding.PushEnabled,
+        };
+}
 
 public sealed record UserSettingsState(
     string Name,
@@ -49,7 +65,11 @@ public sealed class UserSettingsStore(IDatabaseConnectionFactory db) : IUserSett
                 notion_database_id,
                 notion_database_name,
                 notion_column_mapping::text AS notion_column_mapping,
-                notion_push_enabled
+                notion_push_enabled,
+                notion_loan_database_id,
+                notion_loan_database_name,
+                notion_loan_column_mapping::text AS notion_loan_column_mapping,
+                notion_loan_push_enabled
             FROM money_os.usuarios
             WHERE id = @UserId
             """;
@@ -70,11 +90,20 @@ public sealed class UserSettingsStore(IDatabaseConnectionFactory db) : IUserSett
                 row.notion_workspace_name,
                 row.notion_database_id,
                 row.notion_database_name,
-                row.notion_column_mapping is null
-                    ? null
-                    : JsonSerializer.Deserialize<NotionColumnMapping>(row.notion_column_mapping, JsonOptions),
-                row.notion_push_enabled));
+                ReadMapping(row.notion_column_mapping),
+                row.notion_push_enabled,
+                new NotionBinding(
+                    row.notion_loan_database_id,
+                    row.notion_loan_database_name,
+                    ReadMapping(row.notion_loan_column_mapping),
+                    row.notion_loan_push_enabled)));
     }
+
+    private static NotionColumnMapping? ReadMapping(string? json) =>
+        json is null ? null : JsonSerializer.Deserialize<NotionColumnMapping>(json, JsonOptions);
+
+    private static string? WriteMapping(NotionColumnMapping? mapping) =>
+        mapping is null ? null : JsonSerializer.Serialize(mapping, JsonOptions);
 
     public async Task SaveProfileAsync(
         Guid userId,
@@ -102,10 +131,15 @@ public sealed class UserSettingsStore(IDatabaseConnectionFactory db) : IUserSett
                 notion_database_id = @DatabaseId,
                 notion_database_name = @DatabaseName,
                 notion_column_mapping = @ColumnMapping::jsonb,
-                notion_push_enabled = @PushEnabled
+                notion_push_enabled = @PushEnabled,
+                notion_loan_database_id = @LoanDatabaseId,
+                notion_loan_database_name = @LoanDatabaseName,
+                notion_loan_column_mapping = @LoanColumnMapping::jsonb,
+                notion_loan_push_enabled = @LoanPushEnabled
             WHERE id = @UserId
             """;
 
+        var loans = notion.Binding(NotionEntity.Loan);
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
         await conn.ExecuteAsync(new CommandDefinition(
             sql,
@@ -116,10 +150,12 @@ public sealed class UserSettingsStore(IDatabaseConnectionFactory db) : IUserSett
                 notion.WorkspaceName,
                 notion.DatabaseId,
                 notion.DatabaseName,
-                ColumnMapping = notion.ColumnMapping is null
-                    ? null
-                    : JsonSerializer.Serialize(notion.ColumnMapping, JsonOptions),
+                ColumnMapping = WriteMapping(notion.ColumnMapping),
                 notion.PushEnabled,
+                LoanDatabaseId = loans.DatabaseId,
+                LoanDatabaseName = loans.DatabaseName,
+                LoanColumnMapping = WriteMapping(loans.ColumnMapping),
+                LoanPushEnabled = loans.PushEnabled,
             },
             cancellationToken: cancellationToken));
     }
@@ -134,5 +170,9 @@ public sealed class UserSettingsStore(IDatabaseConnectionFactory db) : IUserSett
         string? notion_database_id,
         string? notion_database_name,
         string? notion_column_mapping,
-        bool notion_push_enabled);
+        bool notion_push_enabled,
+        string? notion_loan_database_id,
+        string? notion_loan_database_name,
+        string? notion_loan_column_mapping,
+        bool notion_loan_push_enabled);
 }

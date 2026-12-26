@@ -29,6 +29,21 @@ export interface NotionColumnMapping {
   readonly bankPropertyId?: string | null;
   readonly categoryPropertyId?: string | null;
   readonly incomeTypeValues?: readonly string[] | null;
+  /** Loans only. */
+  readonly personPropertyId?: string | null;
+  readonly statusPropertyId?: string | null;
+  readonly paymentMethodPropertyId?: string | null;
+}
+
+/** Transactions and loans are sent to different Notion databases. */
+export type NotionEntity = 'transaction' | 'loan';
+
+/** The Notion database of one entity. */
+export interface NotionBinding {
+  readonly databaseId?: string;
+  readonly databaseName?: string;
+  readonly columnMapping?: NotionColumnMapping;
+  readonly pushEnabled?: boolean;
 }
 
 export interface NotionIntegrationStatus {
@@ -41,10 +56,12 @@ export interface NotionIntegrationStatus {
   readonly columnMapping?: NotionColumnMapping;
   /** Edits made in the app are sent to Notion. */
   readonly pushEnabled?: boolean;
+  readonly loans?: NotionBinding;
 }
 
 export interface NotionOutboxItem {
   readonly jobId: number;
+  readonly entity?: NotionEntity;
   readonly operation: 'create' | 'update' | 'delete';
   readonly status: 'conflict' | 'failed';
   readonly title?: string;
@@ -68,6 +85,9 @@ export interface NotionVersion {
   readonly type?: 'income' | 'expense';
   readonly bank?: string;
   readonly category?: string;
+  /** Loans only. */
+  readonly person?: string;
+  readonly paid?: boolean;
 }
 
 export interface NotionOutboxComparison {

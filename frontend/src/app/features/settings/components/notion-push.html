@@ -2,14 +2,15 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div class="max-w-prose">
       <h3 class="text-sm font-semibold">
-        Envio ao Notion: {{ store.enabled() ? 'ativado' : 'desativado' }}
+        Envio de {{ entity() === 'loan' ? 'empréstimos' : 'movimentações' }}: {{ enabled() ? 'ativado' : 'desativado' }}
       </h3>
       <p class="text-xs text-muted-foreground">
-        Com o envio ativado, criar, editar ou excluir uma transação no app também modifica a sua base
+        Com o envio ativado, criar, editar ou excluir
+        {{ entity() === 'loan' ? 'um empréstimo' : 'uma transação' }} no app também modifica a sua base
         do Notion. Páginas excluídas vão para a lixeira do Notion. Alterações feitas com o envio
         desativado não são enviadas depois.
       </p>
-      @if (!store.available()) {
+      @if (!available()) {
         <p class="pt-1 text-xs">Escolha a base e salve o mapeamento de colunas para ativar.</p>
       }
     </div>
@@ -17,15 +18,15 @@
       type="button"
       hlmBtn
       size="sm"
-      [variant]="store.enabled() ? 'outline' : 'default'"
-      [disabled]="busy() || (!store.available() && !store.enabled())"
+      [variant]="enabled() ? 'outline' : 'default'"
+      [disabled]="busy() || (!available() && !enabled())"
       (click)="toggle()"
     >
-      {{ store.enabled() ? 'Desativar envio' : 'Ativar envio' }}
+      {{ enabled() ? 'Desativar envio' : 'Ativar envio' }}
     </button>
   </div>
 
-  @if (store.available()) {
+  @if (store.queueAvailable()) {
     <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
       @if (store.error()) {
         <p class="text-sm">Não foi possível ler a fila de envio.</p>
@@ -56,7 +57,7 @@
       }
 
       <div class="flex flex-wrap items-center gap-2">
-        @if (store.enabled() && store.summary().failed + store.summary().paused > 0) {
+        @if (store.anyEnabled() && store.summary().failed + store.summary().paused > 0) {
           <button type="button" hlmBtn size="sm" [disabled]="busy()" (click)="retry()">
             Tentar novamente
           </button>
@@ -83,8 +84,9 @@
           <li class="flex flex-col gap-3 rounded-lg border border-border p-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="text-sm">
-                <p class="font-medium">{{ item.title || 'Transação sem nome' }}</p>
+                <p class="font-medium">{{ item.title || 'Registro sem nome' }}</p>
                 <p class="text-xs text-muted-foreground">
+                  {{ item.entity === 'loan' ? 'Empréstimo' : 'Movimentação' }} ·
                   {{ operationLabels[item.operation] }} ·
                   {{ item.status === 'conflict' ? 'Conflito' : 'Falha' }}
                   @if (item.error) {
@@ -100,7 +102,7 @@
                   size="sm"
                   [disabled]="busy()"
                   [attr.aria-expanded]="comparison()?.jobId === item.jobId"
-                  [attr.aria-label]="'Comparar ' + (item.title || 'transação')"
+                  [attr.aria-label]="'Comparar ' + (item.title || 'registro')"
                   (click)="compare(item)"
                 >
                   {{ comparison()?.jobId === item.jobId ? 'Fechar' : 'Comparar' }}
@@ -113,7 +115,7 @@
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   @for (
                     side of [
-                      { label: item.operation === 'delete' ? 'No app (excluída)' : 'No app', data: result.app },
+                      { label: item.operation === 'delete' ? 'No app (excluído)' : 'No app', data: result.app },
                       { label: 'No Notion', data: result.notion },
                     ];
                     track side.label
@@ -133,6 +135,12 @@
                           @if (data.bank) {
                             · {{ data.bank }}
                           }
+                          @if (data.person) {
+                            · {{ data.person }}
+                          }
+                          @if (data.paid !== undefined && data.paid !== null) {
+                            · {{ data.paid ? 'Pago' : 'Não pago' }}
+                          }
                         </p>
                       } @else {
                         <p class="text-xs text-muted-foreground">
@@ -144,11 +152,11 @@
                 </div>
                 <p class="text-xs text-muted-foreground">
                   @if (item.operation === 'delete') {
-                    Manter o app move a página para a lixeira do Notion. Manter o Notion traz a
-                    transação de volta ao app.
+                    Manter o app move a página para a lixeira do Notion. Manter o Notion traz o
+                    registro de volta ao app.
                   } @else {
                     Manter o app envia o valor e os campos que você editou. Manter o Notion substitui
-                    os dados da transação no app.
+                    os dados do registro no app.
                   }
                 </p>
                 <div class="flex flex-wrap justify-end gap-2">
@@ -190,7 +198,9 @@
         </button>
       }
     }
+  }
 
+  @if (entity() === 'transaction' && available()) {
     <div class="flex flex-col gap-3 border-t border-border pt-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -247,7 +257,7 @@
             }
           </ul>
           <div class="flex flex-wrap items-center justify-end gap-2">
-            @if (!store.enabled()) {
+            @if (!enabled()) {
               <p class="text-xs text-muted-foreground">Ative o envio para usar os nomes do app.</p>
             }
             <button
@@ -264,7 +274,7 @@
               type="button"
               hlmBtn
               size="sm"
-              [disabled]="busy() || selectedNames().size === 0 || !store.enabled()"
+              [disabled]="busy() || selectedNames().size === 0 || !enabled()"
               (click)="applyNames('postgres_wins')"
             >
               Usar nomes do app
@@ -280,7 +290,7 @@
         <p class="text-xs text-muted-foreground">
           Coloca a seta vermelha nas despesas e a verde nas receitas que já estão no Notion. Páginas
           com outro ícone não mudam.
-          @if (!store.enabled()) {
+          @if (!enabled()) {
             Ative o envio para usar.
           }
         </p>
@@ -290,7 +300,7 @@
         hlmBtn
         variant="outline"
         size="sm"
-        [disabled]="busy() || !store.enabled()"
+        [disabled]="busy() || !enabled()"
         (click)="queueIcons()"
       >
         Aplicar ícones
