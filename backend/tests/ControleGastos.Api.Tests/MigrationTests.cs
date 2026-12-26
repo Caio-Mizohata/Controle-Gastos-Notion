@@ -36,6 +36,7 @@ public sealed class MigrationTests(PostgresFixture db)
 
         await db.ExecuteAsync(ReadIsolationMigration());
         await db.ExecuteAsync(PostgresFixture.ReadSql("003_notion_outbox.sql"));
+        await db.ExecuteAsync(PostgresFixture.ReadSql("004_notion_loans.sql"));
 
         await using (var connection = await db.OpenConnectionAsync())
         {

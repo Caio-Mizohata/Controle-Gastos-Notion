@@ -69,7 +69,7 @@ public sealed class NotionPullTests
             SettingsWithDatabase,
             new FreeUserLock());
 
-        await Assert.ThrowsAsync<ReachedDbOpenException>(() => service.PullTransactionsAsync(TestAuth.UserId, "ntn_token"));
+        await Assert.ThrowsAsync<ReachedDbOpenException>(() => service.PullAsync(TestAuth.UserId, "ntn_token"));
 
         Assert.Equal(2, callCount);
         Assert.DoesNotContain("start_cursor", receivedBodies[0]);
@@ -94,7 +94,7 @@ public sealed class NotionPullTests
             SettingsWithDatabase,
             new FreeUserLock());
 
-        var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
+        var result = await service.PullAsync(TestAuth.UserId, "ntn_token");
 
         Assert.False(result.Ok);
         Assert.Equal(expectedMessage, result.Message);
@@ -112,7 +112,7 @@ public sealed class NotionPullTests
             SettingsWithDatabase,
             new FreeUserLock());
 
-        var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
+        var result = await service.PullAsync(TestAuth.UserId, "ntn_token");
 
         Assert.False(result.Ok);
         Assert.Equal("Não foi possível consultar a API do Notion. Verifique sua conexão e tente novamente.", result.Message);
@@ -142,7 +142,7 @@ public sealed class NotionPullTests
             SettingsWithDatabase,
             new FreeUserLock());
 
-        var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_token");
+        var result = await service.PullAsync(TestAuth.UserId, "ntn_token");
 
         Assert.False(result.Ok);
         Assert.Equal("Não foi possível consultar a API do Notion. Verifique sua conexão e tente novamente.", result.Message);

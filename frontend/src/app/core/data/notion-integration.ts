@@ -8,7 +8,7 @@ import {
   NotionDatabasesResponse,
   resolveHttpErrorMessage,
 } from '../http';
-import { NotionColumnMapping } from '../models';
+import { NotionColumnMapping, NotionEntity } from '../models';
 
 export type NotionActionResult = NotionConnectionResponse;
 
@@ -96,14 +96,20 @@ export class NotionIntegration {
   async selectDatabase(
     databaseId: string,
     databaseName?: string,
-  ): Promise<NotionActionResult & { readonly mappingCleared?: boolean }> {
+    entity: NotionEntity = 'transaction',
+  ): Promise<
+    NotionActionResult & { readonly mappingCleared?: boolean; readonly otherReleased?: boolean }
+  > {
     try {
-      const res = await firstValueFrom(this._api.selectNotionDatabase(databaseId, databaseName));
+      const res = await firstValueFrom(
+        this._api.selectNotionDatabase(databaseId, databaseName, entity),
+      );
       return {
         ok: true,
         message: res.message,
         databaseName: res.databaseName,
         mappingCleared: res.mappingCleared,
+        otherReleased: res.otherReleased,
       };
     } catch (error: unknown) {
       return {
@@ -116,9 +122,12 @@ export class NotionIntegration {
     }
   }
 
-  async getDatabaseProperties(databaseId: string): Promise<NotionDatabasePropertiesResponse> {
+  async getDatabaseProperties(
+    databaseId: string,
+    entity: NotionEntity = 'transaction',
+  ): Promise<NotionDatabasePropertiesResponse> {
     try {
-      return await firstValueFrom(this._api.getNotionDatabaseProperties(databaseId));
+      return await firstValueFrom(this._api.getNotionDatabaseProperties(databaseId, entity));
     } catch (error: unknown) {
       return {
         ok: false,
@@ -133,9 +142,10 @@ export class NotionIntegration {
 
   async saveColumnMapping(
     mapping: NotionColumnMapping,
+    entity: NotionEntity = 'transaction',
   ): Promise<NotionActionResult & { readonly mapping?: NotionColumnMapping }> {
     try {
-      const res = await firstValueFrom(this._api.saveNotionColumnMapping(mapping));
+      const res = await firstValueFrom(this._api.saveNotionColumnMapping(mapping, entity));
       return {
         ok: true,
         message: res.message,
@@ -152,9 +162,9 @@ export class NotionIntegration {
     }
   }
 
-  async syncNow(): Promise<NotionActionResult> {
+  async syncNow(entity: NotionEntity = 'transaction'): Promise<NotionActionResult> {
     try {
-      const response = await firstValueFrom(this._api.pullNotionSync());
+      const response = await firstValueFrom(this._api.pullNotionSync(entity));
       return {
         ok: true,
         message: response.message || 'Sincronização concluída.',

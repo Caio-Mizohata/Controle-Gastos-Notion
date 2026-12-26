@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS money_os.usuarios (
     notion_database_name TEXT,
     notion_column_mapping JSONB,
     notion_push_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    notion_loan_database_id TEXT,
+    notion_loan_database_name TEXT,
+    notion_loan_column_mapping JSONB,
+    notion_loan_push_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -106,10 +110,12 @@ CREATE TABLE IF NOT EXISTS money_os.categorias (
 CREATE UNIQUE INDEX IF NOT EXISTS ux_categorias_nome_scope
     ON money_os.categorias (user_id, LOWER(TRIM(nome)), scope);
 
--- Fila de envio ao Notion. transaction_id não tem FK: o job de exclusão sobrevive à linha excluída.
+-- Fila de envio ao Notion. transaction_id é o id da transação ou do empréstimo, conforme entity.
+-- Não tem FK: o job de exclusão sobrevive à linha excluída.
 CREATE TABLE IF NOT EXISTS money_os.notion_outbox (
     id BIGSERIAL PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES money_os.usuarios(id) ON DELETE CASCADE,
+    entity TEXT NOT NULL DEFAULT 'transaction' CHECK (entity IN ('transaction', 'loan')),
     transaction_id BIGINT NOT NULL,
     notion_page_id UUID,
     notion_database_id TEXT NOT NULL,
@@ -133,7 +139,7 @@ CREATE INDEX IF NOT EXISTS idx_notion_outbox_due
     WHERE status IN ('pending', 'processing');
 
 CREATE INDEX IF NOT EXISTS idx_notion_outbox_user_tx
-    ON money_os.notion_outbox (user_id, transaction_id, id)
+    ON money_os.notion_outbox (user_id, entity, transaction_id, id)
     WHERE status NOT IN ('done', 'cancelled');
 
 CREATE INDEX IF NOT EXISTS idx_notion_outbox_deleted_pages
@@ -141,7 +147,7 @@ CREATE INDEX IF NOT EXISTS idx_notion_outbox_deleted_pages
     WHERE operation = 'delete' AND status <> 'done';
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_notion_outbox_processing
-    ON money_os.notion_outbox (user_id, transaction_id)
+    ON money_os.notion_outbox (user_id, entity, transaction_id)
     WHERE status = 'processing';
 
 CREATE OR REPLACE VIEW money_os.vw_resumo_mensal AS

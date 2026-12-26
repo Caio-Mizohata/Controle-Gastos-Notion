@@ -25,14 +25,15 @@ public static class NotionJobStatus
 }
 
 /// <summary>
-/// One edit made in the app. Before is the row before the edit (for a creation, the new row).
+/// One edit made in the app; TransactionId is the loan's id when Entity is a loan. Before is the row before the edit (for a creation, the new row).
 /// </summary>
 public sealed record NotionChange(
     long TransactionId,
     Guid? NotionPageId,
     string Operation,
     NotionTransactionData Before,
-    IReadOnlyList<string> ChangedFields);
+    IReadOnlyList<string> ChangedFields,
+    string Entity = NotionEntity.Transaction);
 
 /// <summary>What identifies a transaction whose Notion page is unknown or whose row was deleted.</summary>
 public sealed record NotionSnapshot(string Descricao, DateOnly Data, decimal Valor)
@@ -48,6 +49,7 @@ public sealed record NotionSnapshot(string Descricao, DateOnly Data, decimal Val
 public sealed record NotionJob(
     long Id,
     Guid UserId,
+    string Entity,
     long TransactionId,
     Guid? NotionPageId,
     string DatabaseId,
@@ -78,6 +80,7 @@ public interface INotionOutboxRepository
     /// <summary>
     /// Queues edits inside the caller's transaction, which must already hold the transaction rows.
     /// Returns whether there is something new to send; does nothing while sending is off.
+    /// All changes of a call are of the same entity.
     /// </summary>
     Task<bool> EnqueueAsync(
         NpgsqlConnection connection,
@@ -90,29 +93,29 @@ public interface INotionOutboxRepository
     Task<IReadOnlyList<Guid>> ListUsersWithWorkAsync(CancellationToken cancellationToken = default);
     Task CleanUpAsync(CancellationToken cancellationToken = default);
     Task RecoverOrphansAsync(Guid userId, CancellationToken cancellationToken = default);
-    Task<NotionJob?> ClaimNextAsync(Guid userId, CancellationToken cancellationToken = default);
-    Task<NotionLocalTransaction?> GetTransactionAsync(Guid userId, long transactionId, CancellationToken cancellationToken = default);
+    Task<NotionJob?> ClaimNextAsync(Guid userId, IReadOnlyList<string> entities, CancellationToken cancellationToken = default);
+    Task<NotionLocalTransaction?> GetTransactionAsync(Guid userId, string entity, long transactionId, CancellationToken cancellationToken = default);
     Task MarkSentAsync(NotionJob job, NotionSnapshot snapshot, CancellationToken cancellationToken = default);
     Task CompleteAsync(NotionJob job, NotionPageState? page, decimal? valueInNotion, CancellationToken cancellationToken = default);
     Task CloseAsync(NotionJob job, string status, string error, CancellationToken cancellationToken = default);
     Task RescheduleAsync(NotionJob job, TimeSpan delay, bool countAttempt, bool notCreated, string? error, CancellationToken cancellationToken = default);
     Task PauseAfterDenialAsync(NotionJob job, bool notCreated, string error, CancellationToken cancellationToken = default);
-    Task<IReadOnlySet<Guid>> FindKnownPagesAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<IReadOnlySet<Guid>> FindKnownPagesAsync(Guid userId, string entity, CancellationToken cancellationToken = default);
 
     // Connection and database changes.
-    Task PauseAsync(Guid userId, CancellationToken cancellationToken = default);
-    Task ResumeAsync(Guid userId, CancellationToken cancellationToken = default);
-    Task MoveToDatabaseAsync(Guid userId, string databaseId, CancellationToken cancellationToken = default);
+    Task PauseAsync(Guid userId, string entity, CancellationToken cancellationToken = default);
+    Task ResumeAsync(Guid userId, string entity, CancellationToken cancellationToken = default);
+    Task MoveToDatabaseAsync(Guid userId, string entity, string databaseId, CancellationToken cancellationToken = default);
 
     // Screen.
     Task<NotionOutboxSummary> GetSummaryAsync(Guid userId, int limit, int offset, CancellationToken cancellationToken = default);
     Task<NotionJob?> GetJobAsync(Guid userId, long jobId, CancellationToken cancellationToken = default);
-    Task<int> RetryAsync(Guid userId, bool includePaused, CancellationToken cancellationToken = default);
+    Task<int> RetryAsync(Guid userId, IReadOnlyList<string> entities, CancellationToken cancellationToken = default);
     Task<bool> KeepAppAsync(Guid userId, long jobId, CancellationToken cancellationToken = default);
     Task<bool> KeepNotionAsync(NotionJob job, ParsedNotionTransaction page, NotionColumnMapping mapping, CancellationToken cancellationToken = default);
 }
 
-/// <summary>Identity and dates of a page, as saved in the transaction.</summary>
+/// <summary>Identity and dates of a page, as saved in the transaction. Loans keep only the identity.</summary>
 public sealed record NotionPageState(Guid Id, DateTimeOffset? CreatedAt, DateTimeOffset? LastEditedAt);
 
 public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INotionOutboxRepository
@@ -125,6 +128,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
     private const string JobColumns = """
         id AS Id,
         user_id AS UserId,
+        entity AS Entity,
         transaction_id AS TransactionId,
         notion_page_id AS NotionPageId,
         notion_database_id AS DatabaseId,
@@ -155,14 +159,23 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
 
         var unit = new UnitOfWork(connection, transaction, cancellationToken);
         var databaseId = await unit.ScalarAsync<string?>(
-            """
-            SELECT notion_database_id
-            FROM money_os.usuarios
-            WHERE id = @UserId
-              AND notion_push_enabled
-              AND encrypted_notion_token IS NOT NULL
-              AND notion_column_mapping IS NOT NULL
-            """,
+            changes[0].Entity == NotionEntity.Loan
+                ? """
+                  SELECT notion_loan_database_id
+                  FROM money_os.usuarios
+                  WHERE id = @UserId
+                    AND notion_loan_push_enabled
+                    AND encrypted_notion_token IS NOT NULL
+                    AND notion_loan_column_mapping IS NOT NULL
+                  """
+                : """
+                  SELECT notion_database_id
+                  FROM money_os.usuarios
+                  WHERE id = @UserId
+                    AND notion_push_enabled
+                    AND encrypted_notion_token IS NOT NULL
+                    AND notion_column_mapping IS NOT NULL
+                  """,
             new { UserId = userId });
 
         var queued = false;
@@ -172,7 +185,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
             {
                 if (change.Operation == NotionJobOperation.Delete)
                 {
-                    await CancelUnsentAsync(unit, userId, change.TransactionId);
+                    await CancelUnsentAsync(unit, userId, change);
                 }
 
                 continue;
@@ -200,7 +213,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
             return false;
         }
 
-        var open = await LockOpenJobsAsync(unit, userId, change.TransactionId);
+        var open = await LockOpenJobsAsync(unit, userId, change.Entity, change.TransactionId);
         var create = open.FirstOrDefault(j => j.Operation == NotionJobOperation.Create);
         if (create is not null && IsUnsent(create))
         {
@@ -241,10 +254,10 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
         string databaseId,
         NotionChange change)
     {
-        var open = await LockOpenJobsAsync(unit, userId, change.TransactionId);
+        var open = await LockOpenJobsAsync(unit, userId, change.Entity, change.TransactionId);
         if (open.Any(j => j.Operation == NotionJobOperation.Create && IsUnsent(j)))
         {
-            await CancelAsync(unit, userId, open.Select(j => j.Id), "A transação foi excluída antes do envio.");
+            await CancelAsync(unit, userId, open.Select(j => j.Id), "O registro foi excluído antes do envio.");
             return false;
         }
 
@@ -286,15 +299,16 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
         await unit.ExecuteAsync(
             """
             INSERT INTO money_os.notion_outbox
-                (user_id, transaction_id, notion_page_id, notion_database_id, operation,
+                (user_id, entity, transaction_id, notion_page_id, notion_database_id, operation,
                  expected_valor, changed_fields, sent_snapshot)
             VALUES
-                (@UserId, @TransactionId, @NotionPageId, @DatabaseId, @Operation,
+                (@UserId, @Entity, @TransactionId, @NotionPageId, @DatabaseId, @Operation,
                  @ExpectedValor, @Fields::text[], @Snapshot::jsonb)
             """,
             new
             {
                 UserId = userId,
+                change.Entity,
                 change.TransactionId,
                 change.NotionPageId,
                 DatabaseId = databaseId,
@@ -311,14 +325,14 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
     }
 
     /// <summary>With sending off, deleting only drops jobs that lost their transaction.</summary>
-    private static async Task CancelUnsentAsync(UnitOfWork unit, Guid userId, long transactionId)
+    private static async Task CancelUnsentAsync(UnitOfWork unit, Guid userId, NotionChange change)
     {
-        var open = await LockOpenJobsAsync(unit, userId, transactionId);
+        var open = await LockOpenJobsAsync(unit, userId, change.Entity, change.TransactionId);
         await CancelAsync(
             unit,
             userId,
             open.Where(j => j.Status != NotionJobStatus.Processing).Select(j => j.Id),
-            "A transação foi excluída com o envio desligado.");
+            "O registro foi excluído com o envio desligado.");
     }
 
     private static bool IsUnsent(NotionJob create) =>
@@ -361,7 +375,10 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
             new { UserId = userId },
             cancellationToken);
 
-    public async Task<NotionJob?> ClaimNextAsync(Guid userId, CancellationToken cancellationToken = default)
+    public async Task<NotionJob?> ClaimNextAsync(
+        Guid userId,
+        IReadOnlyList<string> entities,
+        CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
         var row = await conn.QuerySingleOrDefaultAsync<JobRow>(new CommandDefinition(
@@ -374,12 +391,14 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
                   SELECT job.id
                   FROM money_os.notion_outbox job
                   WHERE job.user_id = @UserId
+                    AND job.entity = ANY(@Entities)
                     AND job.status = 'pending'
                     AND job.next_attempt_at <= NOW()
                     AND NOT EXISTS (
                         SELECT 1
                         FROM money_os.notion_outbox older
                         WHERE older.user_id = job.user_id
+                          AND older.entity = job.entity
                           AND older.transaction_id = job.transaction_id
                           AND older.id < job.id
                           AND older.status NOT IN ('done', 'cancelled'))
@@ -387,17 +406,27 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
                   LIMIT 1)
             RETURNING {JobColumns}
             """,
-            new { UserId = userId },
+            new { UserId = userId, Entities = entities.ToArray() },
             cancellationToken: cancellationToken));
         return row?.ToJob();
     }
 
     public async Task<NotionLocalTransaction?> GetTransactionAsync(
         Guid userId,
+        string entity,
         long transactionId,
         CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
+        if (entity == NotionEntity.Loan)
+        {
+            var loan = await conn.QuerySingleOrDefaultAsync<NotionLoanRow>(new CommandDefinition(
+                $"SELECT {NotionLoanRow.Columns} FROM money_os.emprestimos WHERE id = @Id AND user_id = @UserId",
+                new { Id = transactionId, UserId = userId },
+                cancellationToken: cancellationToken));
+            return loan is null ? null : new NotionLocalTransaction(loan.ToData(), loan.notion_id);
+        }
+
         var row = await conn.QuerySingleOrDefaultAsync<TransactionRow>(new CommandDefinition(
             """
             SELECT descricao, data_transacao, tipo, valor, banco, categoria, notion_page_id
@@ -443,7 +472,9 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
             if (page is not null)
             {
                 await unit.ExecuteAsync(
-                    """
+                    job.Entity == NotionEntity.Loan
+                        ? "UPDATE money_os.emprestimos SET notion_id = @PageId WHERE id = @TransactionId AND user_id = @UserId"
+                        : """
                     UPDATE money_os.ccn_transacoes
                     SET notion_page_id = @PageId,
                         notion_created_at = COALESCE(@CreatedAt, notion_created_at),
@@ -459,9 +490,9 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
                 SET notion_page_id = COALESCE(@PageId, notion_page_id),
                     expected_valor = COALESCE(@ValueInNotion, expected_valor),
                     updated_at = NOW()
-                WHERE user_id = @UserId AND transaction_id = @TransactionId AND id > @Id AND {IsOpen}
+                WHERE user_id = @UserId AND entity = @Entity AND transaction_id = @TransactionId AND id > @Id AND {IsOpen}
                 """,
-                new { PageId = page?.Id, ValueInNotion = valueInNotion, job.UserId, job.TransactionId, job.Id });
+                new { PageId = page?.Id, ValueInNotion = valueInNotion, job.UserId, job.Entity, job.TransactionId, job.Id });
 
             await SetStatusAsync(unit, job, NotionJobStatus.Done, error: null, page?.Id);
         }, cancellationToken);
@@ -475,7 +506,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
         InTransactionAsync(async unit =>
         {
             await LockTransactionRowAsync(unit, job);
-            var open = await LockOpenJobsAsync(unit, job.UserId, job.TransactionId);
+            var open = await LockOpenJobsAsync(unit, job.UserId, job.Entity, job.TransactionId);
             var current = open.FirstOrDefault(j => j.Id == job.Id);
             if (current is null)
             {
@@ -599,46 +630,54 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
 
     public async Task<IReadOnlySet<Guid>> FindKnownPagesAsync(
         Guid userId,
+        string entity,
         CancellationToken cancellationToken = default)
     {
         await using var conn = await db.OpenConnectionAsync(cancellationToken);
-        return await ReadKnownPagesAsync(conn, userId, cancellationToken);
+        return await ReadKnownPagesAsync(conn, userId, entity, cancellationToken);
     }
 
     /// <summary>
-    /// Pages linked to a transaction or waiting to be deleted. One statement, so a deletion
+    /// Pages linked to a row of the entity, or waiting to be deleted. One statement, so a deletion
     /// committed meanwhile is seen on one side or the other.
     /// </summary>
     internal static async Task<HashSet<Guid>> ReadKnownPagesAsync(
         NpgsqlConnection connection,
         Guid userId,
+        string entity,
         CancellationToken cancellationToken) =>
         (await connection.QueryAsync<Guid>(new CommandDefinition(
             """
             SELECT notion_page_id
             FROM money_os.ccn_transacoes
-            WHERE user_id = @UserId AND notion_page_id IS NOT NULL
+            WHERE @Entity = 'transaction' AND user_id = @UserId AND notion_page_id IS NOT NULL
+            UNION
+            SELECT notion_id
+            FROM money_os.emprestimos
+            WHERE @Entity = 'loan' AND user_id = @UserId AND notion_id IS NOT NULL
             UNION
             SELECT notion_page_id
             FROM money_os.notion_outbox
-            WHERE user_id = @UserId AND operation = 'delete' AND status <> 'done' AND notion_page_id IS NOT NULL
+            WHERE user_id = @UserId AND entity = @Entity
+              AND operation = 'delete' AND status <> 'done' AND notion_page_id IS NOT NULL
             """,
-            new { UserId = userId },
+            new { UserId = userId, Entity = entity },
             cancellationToken: cancellationToken))).ToHashSet();
 
     /// <summary>Creations that may exist in Notion without a link here yet.</summary>
     internal static async Task<IReadOnlyList<NotionUncertainCreate>> ReadUncertainCreatesAsync(
         NpgsqlConnection connection,
         Guid userId,
+        string entity,
         CancellationToken cancellationToken)
     {
         var rows = await connection.QueryAsync<JobRow>(new CommandDefinition(
             $"""
             SELECT {JobColumns}
             FROM money_os.notion_outbox
-            WHERE user_id = @UserId AND operation = 'create' AND sent_at IS NOT NULL AND {IsOpen}
+            WHERE user_id = @UserId AND entity = @Entity AND operation = 'create' AND sent_at IS NOT NULL AND {IsOpen}
             """,
-            new { UserId = userId },
+            new { UserId = userId, Entity = entity },
             cancellationToken: cancellationToken));
         return rows
             .Select(row => row.ToJob())
@@ -647,33 +686,34 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
             .ToList();
     }
 
-    public Task PauseAsync(Guid userId, CancellationToken cancellationToken = default) =>
+    public Task PauseAsync(Guid userId, string entity, CancellationToken cancellationToken = default) =>
         ExecuteAsync(
             """
             UPDATE money_os.notion_outbox
             SET status = 'paused', updated_at = NOW()
-            WHERE user_id = @UserId AND status = 'pending'
+            WHERE user_id = @UserId AND entity = @Entity AND status = 'pending'
             """,
-            new { UserId = userId },
+            new { UserId = userId, Entity = entity },
             cancellationToken);
 
-    public Task ResumeAsync(Guid userId, CancellationToken cancellationToken = default) =>
+    public Task ResumeAsync(Guid userId, string entity, CancellationToken cancellationToken = default) =>
         ExecuteAsync(
             """
             UPDATE money_os.notion_outbox
             SET status = 'pending', next_attempt_at = NOW(), last_error = NULL, updated_at = NOW()
-            WHERE user_id = @UserId AND status = 'paused'
+            WHERE user_id = @UserId AND entity = @Entity AND status = 'paused'
             """,
-            new { UserId = userId },
+            new { UserId = userId, Entity = entity },
             cancellationToken);
 
     public Task MoveToDatabaseAsync(
         Guid userId,
+        string entity,
         string databaseId,
         CancellationToken cancellationToken = default) =>
         InTransactionAsync(async unit =>
         {
-            var parameters = new { UserId = userId, DatabaseId = databaseId, Error = DatabaseChangedError };
+            var parameters = new { UserId = userId, Entity = entity, DatabaseId = databaseId, Error = DatabaseChangedError };
 
             // An unsent creation goes to the new database, along with whatever waits for it.
             await unit.ExecuteAsync(
@@ -681,12 +721,14 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
                 UPDATE money_os.notion_outbox job
                 SET notion_database_id = @DatabaseId, updated_at = NOW()
                 WHERE job.user_id = @UserId
+                  AND job.entity = @Entity
                   AND job.notion_database_id <> @DatabaseId
                   AND job.status NOT IN ('done', 'cancelled', 'processing')
                   AND EXISTS (
                       SELECT 1
                       FROM money_os.notion_outbox creation
                       WHERE creation.user_id = @UserId
+                        AND creation.entity = job.entity
                         AND creation.transaction_id = job.transaction_id
                         AND creation.operation = 'create'
                         AND creation.sent_at IS NULL
@@ -699,6 +741,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
                 UPDATE money_os.notion_outbox
                 SET status = 'cancelled', sent_snapshot = NULL, last_error = @Error, updated_at = NOW()
                 WHERE user_id = @UserId
+                  AND entity = @Entity
                   AND notion_database_id <> @DatabaseId
                   AND status NOT IN ('done', 'cancelled', 'processing')
                 """,
@@ -735,13 +778,17 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
             """
             SELECT
                 job.id,
+                job.entity,
                 job.operation,
                 job.status,
-                COALESCE(tx.descricao, job.sent_snapshot->>'descricao') AS title,
+                COALESCE(tx.descricao, loan.despesa, job.sent_snapshot->>'descricao') AS title,
                 job.last_error,
                 job.updated_at
             FROM money_os.notion_outbox job
-            LEFT JOIN money_os.ccn_transacoes tx ON tx.id = job.transaction_id AND tx.user_id = job.user_id
+            LEFT JOIN money_os.ccn_transacoes tx
+                ON job.entity = 'transaction' AND tx.id = job.transaction_id AND tx.user_id = job.user_id
+            LEFT JOIN money_os.emprestimos loan
+                ON job.entity = 'loan' AND loan.id = job.transaction_id AND loan.user_id = job.user_id
             WHERE job.user_id = @UserId AND job.status IN ('conflict', 'failed')
             ORDER BY job.status, job.id
             LIMIT @Limit OFFSET @Offset
@@ -756,7 +803,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
             counts.conflict,
             counts.last_sent_at?.ToString("O"),
             items.Select(item => new NotionOutboxItem(
-                item.id, item.operation, item.status, item.title, item.last_error, item.updated_at.ToString("O")))
+                item.id, item.operation, item.status, item.title, item.last_error, item.updated_at.ToString("O"), item.entity))
                 .ToList());
     }
 
@@ -778,14 +825,18 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
         return row?.ToJob();
     }
 
-    public Task<int> RetryAsync(Guid userId, bool includePaused, CancellationToken cancellationToken = default) =>
+    /// <summary>Failed jobs, and those paused after a refusal: entities are the ones with sending on.</summary>
+    public Task<int> RetryAsync(
+        Guid userId,
+        IReadOnlyList<string> entities,
+        CancellationToken cancellationToken = default) =>
         ExecuteAsync(
             """
             UPDATE money_os.notion_outbox
             SET status = 'pending', attempts = 0, next_attempt_at = NOW(), last_error = NULL, updated_at = NOW()
-            WHERE user_id = @UserId AND (status = 'failed' OR (@IncludePaused AND status = 'paused'))
+            WHERE user_id = @UserId AND entity = ANY(@Entities) AND status IN ('failed', 'paused')
             """,
-            new { UserId = userId, IncludePaused = includePaused },
+            new { UserId = userId, Entities = entities.ToArray() },
             cancellationToken);
 
     public async Task<bool> KeepAppAsync(Guid userId, long jobId, CancellationToken cancellationToken = default) =>
@@ -806,7 +857,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
             new { Id = jobId, UserId = userId },
             cancellationToken) > 0;
 
-    /// <summary>False when the job left the conflict state or its transaction was deleted meanwhile.</summary>
+    /// <summary>False when the job left the conflict state or its row was deleted meanwhile.</summary>
     public async Task<bool> KeepNotionAsync(
         NotionJob job,
         ParsedNotionTransaction page,
@@ -817,7 +868,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
         await InTransactionAsync(async unit =>
         {
             await LockTransactionRowAsync(unit, job);
-            var current = (await LockOpenJobsAsync(unit, job.UserId, job.TransactionId))
+            var current = (await LockOpenJobsAsync(unit, job.UserId, job.Entity, job.TransactionId))
                 .FirstOrDefault(j => j.Id == job.Id);
 
             // An edit may have turned the update into a delete while the page was being read.
@@ -826,7 +877,14 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
                 return;
             }
 
-            if (job.Operation == NotionJobOperation.Delete)
+            if (job.Entity == NotionEntity.Loan)
+            {
+                if (!await KeepNotionLoanAsync(unit, job, page, mapping))
+                {
+                    return;
+                }
+            }
+            else if (job.Operation == NotionJobOperation.Delete)
             {
                 await NotionSyncService.InsertPageAsync(
                     unit.Connection, unit.Transaction, job.UserId, page, unit.CancellationToken);
@@ -869,22 +927,76 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
         return applied;
     }
 
-    /// <summary>Same lock order as the CRUD: the transaction row first, then its jobs.</summary>
+    private static async Task<bool> KeepNotionLoanAsync(
+        UnitOfWork unit,
+        NotionJob job,
+        ParsedNotionTransaction page,
+        NotionColumnMapping mapping)
+    {
+        var parameters = new
+        {
+            job.UserId,
+            job.TransactionId,
+            Despesa = page.Descricao.Trim(),
+            Data = page.DataTransacao!.Value.ToDateTime(TimeOnly.MinValue),
+            Valor = Math.Abs(page.Valor),
+            Categoria = page.Categoria.Trim(),
+            Banco = page.Banco.Trim(),
+            Pessoa = (page.Pessoa ?? string.Empty).Trim(),
+            Situacao = LoanFields.ToDbStatus(page.Situacao),
+            TipoPagamento = LoanFields.ToDbPaymentMethod(page.FormaPagamento),
+            HasCategory = !string.IsNullOrWhiteSpace(mapping.CategoryPropertyId),
+            HasBank = !string.IsNullOrWhiteSpace(mapping.BankPropertyId),
+            HasPerson = !string.IsNullOrWhiteSpace(mapping.PersonPropertyId),
+            HasStatus = !string.IsNullOrWhiteSpace(mapping.StatusPropertyId),
+            HasPaymentMethod = !string.IsNullOrWhiteSpace(page.FormaPagamento),
+        };
+
+        if (job.Operation == NotionJobOperation.Delete)
+        {
+            await NotionSyncService.InsertLoanPageAsync(
+                unit.Connection, unit.Transaction, job.UserId, page, unit.CancellationToken);
+            return true;
+        }
+
+        return await unit.ExecuteAsync(
+            """
+            UPDATE money_os.emprestimos
+            SET despesa = @Despesa,
+                data = @Data,
+                valor = @Valor,
+                categoria = CASE WHEN @HasCategory THEN @Categoria ELSE categoria END,
+                banco = CASE WHEN @HasBank THEN @Banco ELSE banco END,
+                pessoa = CASE WHEN @HasPerson THEN @Pessoa ELSE pessoa END,
+                situacao = CASE WHEN @HasStatus THEN @Situacao ELSE situacao END,
+                tipo_pagamento = CASE WHEN @HasPaymentMethod THEN @TipoPagamento ELSE tipo_pagamento END
+            WHERE id = @TransactionId AND user_id = @UserId
+            """,
+            parameters) > 0;
+    }
+
+    /// <summary>Same lock order as the CRUD: the transaction or loan row first, then its jobs.</summary>
     private static Task LockTransactionRowAsync(UnitOfWork unit, NotionJob job) =>
         unit.ExecuteAsync(
-            "SELECT 1 FROM money_os.ccn_transacoes WHERE id = @TransactionId AND user_id = @UserId FOR UPDATE",
+            job.Entity == NotionEntity.Loan
+                ? "SELECT 1 FROM money_os.emprestimos WHERE id = @TransactionId AND user_id = @UserId FOR UPDATE"
+                : "SELECT 1 FROM money_os.ccn_transacoes WHERE id = @TransactionId AND user_id = @UserId FOR UPDATE",
             new { job.TransactionId, job.UserId });
 
-    private static async Task<List<NotionJob>> LockOpenJobsAsync(UnitOfWork unit, Guid userId, long transactionId) =>
+    private static async Task<List<NotionJob>> LockOpenJobsAsync(
+        UnitOfWork unit,
+        Guid userId,
+        string entity,
+        long transactionId) =>
         (await unit.QueryAsync<JobRow>(
             $"""
             SELECT {JobColumns}
             FROM money_os.notion_outbox
-            WHERE user_id = @UserId AND transaction_id = @TransactionId AND {IsOpen}
+            WHERE user_id = @UserId AND entity = @Entity AND transaction_id = @TransactionId AND {IsOpen}
             ORDER BY id
             FOR UPDATE
             """,
-            new { UserId = userId, TransactionId = transactionId }))
+            new { UserId = userId, Entity = entity, TransactionId = transactionId }))
         .Select(row => row.ToJob())
         .ToList();
 
@@ -964,6 +1076,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
     {
         public long Id { get; init; }
         public Guid UserId { get; init; }
+        public string Entity { get; init; } = string.Empty;
         public long TransactionId { get; init; }
         public Guid? NotionPageId { get; init; }
         public string DatabaseId { get; init; } = string.Empty;
@@ -980,6 +1093,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
         public NotionJob ToJob() => new(
             Id,
             UserId,
+            Entity,
             TransactionId,
             NotionPageId,
             DatabaseId,
@@ -1007,6 +1121,7 @@ public sealed class NotionOutboxRepository(IDatabaseConnectionFactory db) : INot
 
     private sealed record ItemRow(
         long id,
+        string entity,
         string operation,
         string status,
         string? title,

@@ -36,7 +36,19 @@ public sealed record NotionColumnMapping(
     string? TypePropertyId = null,
     string? BankPropertyId = null,
     string? CategoryPropertyId = null,
-    IReadOnlyList<string>? IncomeTypeValues = null);
+    IReadOnlyList<string>? IncomeTypeValues = null,
+
+    // Loans only.
+    string? PersonPropertyId = null,
+    string? StatusPropertyId = null,
+    string? PaymentMethodPropertyId = null);
+
+/// <summary>The Notion database of one entity.</summary>
+public sealed record NotionBinding(
+    string? DatabaseId = null,
+    string? DatabaseName = null,
+    NotionColumnMapping? ColumnMapping = null,
+    bool PushEnabled = false);
 
 public sealed record NotionDatabasePropertiesResponse(
     bool Ok,
@@ -62,7 +74,10 @@ public sealed record ParsedNotionTransaction(
     string Banco,
     string Categoria,
     DateTimeOffset? NotionCreatedAt,
-    DateTimeOffset? NotionLastEditedAt);
+    DateTimeOffset? NotionLastEditedAt,
+    string? Pessoa = null,
+    string? Situacao = null,
+    string? FormaPagamento = null);
 
 public sealed record NotionPushRequest(bool Enabled);
 
@@ -73,7 +88,8 @@ public sealed record NotionOutboxItem(
     string Status,
     string? Title,
     string? Error,
-    string UpdatedAt);
+    string UpdatedAt,
+    string Entity = NotionEntity.Transaction);
 
 public sealed record NotionOutboxSummary(
     long Pending,
@@ -90,9 +106,11 @@ public sealed record NotionVersionDto(
     long AmountCents,
     string? Type = null,
     string? Bank = null,
-    string? Category = null);
+    string? Category = null,
+    string? Person = null,
+    bool? Paid = null);
 
-/// <summary>App is null when the transaction no longer exists; Notion, when the page is gone.</summary>
+/// <summary>App is null when the entry no longer exists; Notion, when the page is gone.</summary>
 public sealed record NotionOutboxComparison(
     long JobId,
     string Operation,

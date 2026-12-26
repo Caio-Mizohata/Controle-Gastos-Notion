@@ -196,6 +196,90 @@ describe('Settings page', () => {
     expect(store.settings().notion.columnMapping?.descriptionPropertyId).toBe('c_title');
   });
 
+  it('chooses the loans database, saves its columns and imports it', async () => {
+    const fixture = TestBed.createComponent(Settings);
+    const store = TestBed.inject(SettingsStore);
+    fixture.detectChanges();
+    flushInitialApiRequests(httpMock);
+    await fixture.whenStable();
+    store.setNotionStatus({ connected: true, databaseId: 'db-loan', databaseName: 'Empréstimos' });
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const click = (label: string) =>
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => b.textContent?.trim() === label)!
+        .click();
+    const settle = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+    };
+
+    click('Empréstimos');
+    await settle();
+    click('Carregar bases');
+    httpMock.expectOne('/api/integrations/notion/databases').flush({
+      ok: true,
+      message: '',
+      databases: [
+        { id: 'db-loan', title: 'Empréstimos' },
+        { id: 'db-tx', title: 'Gastos' },
+      ],
+    });
+    await settle();
+    const select = el.querySelector<HTMLSelectElement>('#notion-database-select')!;
+    expect(select.textContent).toContain('em uso em Movimentações');
+    // The base in use by the other side is never the default.
+    expect(select.value).toBe('db-tx');
+
+    select.value = 'db-loan';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    click('Salvar base');
+    const saved = httpMock.expectOne('/api/integrations/notion/database?entity=loan');
+    expect(saved.request.body.databaseId).toBe('db-loan');
+    saved.flush({ databaseId: 'db-loan', mappingCleared: true, otherReleased: true, message: 'Salva.' });
+    await settle();
+    expect(store.settings().notion.databaseId).toBeUndefined();
+    expect(store.settings().notion.loans?.databaseId).toBe('db-loan');
+
+    const suggestedMapping = {
+      descriptionPropertyId: 't',
+      datePropertyId: 'd',
+      amountPropertyId: 'v',
+      statusPropertyId: 's',
+    };
+    httpMock.expectOne('/api/integrations/notion/databases/db-loan/properties?entity=loan').flush({
+      ok: true,
+      message: '',
+      properties: [
+        { id: 't', name: 'Item', type: 'title', options: [] },
+        { id: 'd', name: 'Data', type: 'date', options: [] },
+        { id: 'v', name: 'Valor', type: 'number', options: [] },
+        { id: 's', name: 'Pago', type: 'checkbox', options: [] },
+      ],
+      suggestedMapping,
+    });
+    await settle();
+    expect(el.querySelector('#map-type')).toBeNull();
+    click('Salvar mapeamento');
+    const mapping = httpMock.expectOne('/api/integrations/notion/mapping?entity=loan');
+    expect(mapping.request.body).toMatchObject(suggestedMapping);
+    mapping.flush({ mapping: suggestedMapping, message: 'Salvo.' });
+    await settle();
+    flushInitialApiRequests(httpMock);
+
+    click('Sincronizar agora');
+    httpMock.expectOne('/api/sync/notion/pull?entity=loan').flush({ message: '1 novo.' });
+    await settle();
+    const loans = httpMock.match('/api/loans');
+    expect(loans.length).toBe(1);
+    loans[0].flush([]);
+    flushInitialApiRequests(httpMock);
+    await settle();
+    flushInitialApiRequests(httpMock);
+  });
+
   it('changes the login e-mail with the current password and updates the signed-in user', async () => {
     const fixture = TestBed.createComponent(Settings);
     fixture.detectChanges();

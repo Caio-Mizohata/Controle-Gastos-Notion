@@ -97,6 +97,26 @@ public static class NotionPageParser
             IncomeTypeValues: incomeValues ?? DefaultIncomeTypeValues);
     }
 
+    /// <summary>Same columns, without the type and with the ones only loans have.</summary>
+    public static NotionColumnMapping? SuggestLoanMapping(IReadOnlyList<NotionPropertyInfo> properties)
+    {
+        string? Find(string[] types, params string[] names) => properties.FirstOrDefault(p =>
+            types.Contains(p.Type) &&
+            names.Any(name => NormalizeKey(p.Name).Contains(name, StringComparison.Ordinal)))?.Id;
+
+        string[] text = ["select", "status", "multi_select", "rich_text"];
+        return SuggestMapping(properties) is not { } mapping
+            ? null
+            : mapping with
+            {
+                TypePropertyId = null,
+                IncomeTypeValues = null,
+                PersonPropertyId = Find(text, "pessoa", "devedor"),
+                StatusPropertyId = Find([.. text, "checkbox"], "situac", "status") ?? Find(["checkbox"], "pago"),
+                PaymentMethodPropertyId = Find(text, "pagamento"),
+            };
+    }
+
     public static IReadOnlyList<string> FindMissingMappedColumns(JsonElement page, NotionColumnMapping mapping)
     {
         if (!page.TryGetProperty("properties", out var props) || props.ValueKind != JsonValueKind.Object)
@@ -126,6 +146,9 @@ public static class NotionPageParser
             mapping.TypePropertyId,
             mapping.BankPropertyId,
             mapping.CategoryPropertyId,
+            mapping.PersonPropertyId,
+            mapping.StatusPropertyId,
+            mapping.PaymentMethodPropertyId,
         };
 
         return expected
@@ -332,6 +355,16 @@ public static class NotionPageParser
             categoria = ExtractTextValue(catEl, catType);
         }
 
+        string? ReadText(string? propertyId) =>
+            TryGetProp(byKey, propertyId, out var element, out var type) ? ExtractTextValue(element, type) : null;
+
+        var situacao = TryGetProp(byKey, mapping.StatusPropertyId, out var statusEl, out var statusType) &&
+            statusType == "checkbox"
+                ? statusEl.TryGetProperty("checkbox", out var box) && box.ValueKind == JsonValueKind.True
+                    ? LoanFields.Paid
+                    : LoanFields.Unpaid
+                : ReadText(mapping.StatusPropertyId);
+
         return new ParsedNotionTransaction(
             NotionPageId: pageId,
             DataTransacao: dataTransacao,
@@ -341,7 +374,10 @@ public static class NotionPageParser
             Banco: string.IsNullOrWhiteSpace(banco) ? "Não informado" : banco,
             Categoria: string.IsNullOrWhiteSpace(categoria) ? "Sem categoria" : categoria,
             NotionCreatedAt: createdAt,
-            NotionLastEditedAt: editedAt);
+            NotionLastEditedAt: editedAt,
+            Pessoa: ReadText(mapping.PersonPropertyId),
+            Situacao: situacao,
+            FormaPagamento: ReadText(mapping.PaymentMethodPropertyId));
     }
 
     private static bool TryGetProp(

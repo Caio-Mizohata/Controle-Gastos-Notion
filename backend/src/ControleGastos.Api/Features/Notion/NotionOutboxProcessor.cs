@@ -54,16 +54,21 @@ public sealed class NotionOutboxProcessor(
             await handle.EnsureHeldAsync(cancellationToken);
 
             // Reloaded for each job: the user may turn sending off or change the database meanwhile.
-            var target = await LoadTargetAsync(userId, cancellationToken);
-            if (target is null)
+            var targets = await LoadTargetsAsync(userId, cancellationToken);
+            foreach (var entity in NotionEntity.All)
             {
-                await outbox.PauseAsync(userId, cancellationToken);
+                await (targets.TryGetValue(entity, out var target)
+                    ? outbox.MoveToDatabaseAsync(userId, entity, target.DatabaseId, cancellationToken)
+                    : outbox.PauseAsync(userId, entity, cancellationToken));
+            }
+
+            if (targets.Count == 0)
+            {
                 return false;
             }
 
-            await outbox.MoveToDatabaseAsync(userId, target.DatabaseId, cancellationToken);
-            var job = await outbox.ClaimNextAsync(userId, cancellationToken);
-            if (job is null || !await TryExecuteAsync(job, target, cancellationToken))
+            var job = await outbox.ClaimNextAsync(userId, targets.Keys.ToList(), cancellationToken);
+            if (job is null || !await TryExecuteAsync(job, targets[job.Entity], cancellationToken))
             {
                 return false;
             }
@@ -216,11 +221,11 @@ public sealed class NotionOutboxProcessor(
             target.SearchingEarlierPage = false;
         }
 
-        var local = await outbox.GetTransactionAsync(job.UserId, job.TransactionId, cancellationToken);
+        var local = await outbox.GetTransactionAsync(job.UserId, job.Entity, job.TransactionId, cancellationToken);
         if (local is null || local.NotionPageId is not null)
         {
             await outbox.CloseAsync(
-                job, NotionJobStatus.Cancelled, "A transação foi excluída ou já tem página.", cancellationToken);
+                job, NotionJobStatus.Cancelled, "O registro foi excluído ou já tem página.", cancellationToken);
             return;
         }
 
@@ -248,7 +253,7 @@ public sealed class NotionOutboxProcessor(
         await ThrottleAsync(cancellationToken);
         var pages = await writer.FindPagesCreatedSinceAsync(
             target.Token, target.DatabaseId, NotionUncertainCreate.SearchStart(sent.SentAt), cancellationToken);
-        var known = await outbox.FindKnownPagesAsync(job.UserId, cancellationToken);
+        var known = await outbox.FindKnownPagesAsync(job.UserId, job.Entity, cancellationToken);
         return pages
             .Select(page => NotionPageParser.ParsePage(page, target.Mapping))
             .OfType<ParsedNotionTransaction>()
@@ -258,11 +263,11 @@ public sealed class NotionOutboxProcessor(
 
     private async Task UpdateAsync(NotionJob job, Target target, CancellationToken cancellationToken)
     {
-        var local = await outbox.GetTransactionAsync(job.UserId, job.TransactionId, cancellationToken);
+        var local = await outbox.GetTransactionAsync(job.UserId, job.Entity, job.TransactionId, cancellationToken);
         if (local is null || (job.NotionPageId ?? local.NotionPageId) is not { } pageId)
         {
             await outbox.CloseAsync(
-                job, NotionJobStatus.Cancelled, "A transação foi excluída ou não tem página.", cancellationToken);
+                job, NotionJobStatus.Cancelled, "O registro foi excluído ou não tem página.", cancellationToken);
             return;
         }
 
@@ -315,7 +320,7 @@ public sealed class NotionOutboxProcessor(
         if (job.NotionPageId is not { } pageId)
         {
             await outbox.CloseAsync(
-                job, NotionJobStatus.Cancelled, "A transação não chegou a ter página.", cancellationToken);
+                job, NotionJobStatus.Cancelled, "O registro não chegou a ter página.", cancellationToken);
             return;
         }
 
@@ -400,13 +405,26 @@ public sealed class NotionOutboxProcessor(
         return response.Properties;
     }
 
-    private async Task<Target?> LoadTargetAsync(Guid userId, CancellationToken cancellationToken)
+    /// <summary>The entities that can be sent now, each with its database.</summary>
+    private async Task<Dictionary<string, Target>> LoadTargetsAsync(Guid userId, CancellationToken cancellationToken)
     {
+        var targets = new Dictionary<string, Target>();
         var notion = (await settingsStore.LoadAsync(userId, cancellationToken)).Notion;
-        return notion is { PushEnabled: true, DatabaseId: { Length: > 0 } databaseId, ColumnMapping: { } mapping } &&
-            protector.Unprotect(userId, notion.EncryptedToken) is { Length: > 0 } token
-                ? new Target(token, databaseId, mapping)
-                : null;
+        if (protector.Unprotect(userId, notion.EncryptedToken) is not { Length: > 0 } token)
+        {
+            return targets;
+        }
+
+        foreach (var entity in NotionEntity.All)
+        {
+            if (notion.Binding(entity) is
+                { PushEnabled: true, DatabaseId: { Length: > 0 } databaseId, ColumnMapping: { } mapping })
+            {
+                targets[entity] = new Target(token, databaseId, mapping);
+            }
+        }
+
+        return targets;
     }
 
     private void WarnSkipped(NotionJob job, NotionPayload payload)

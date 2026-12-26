@@ -1,4 +1,4 @@
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { HlmButtonImports } from '@spartan-ng/helm/button';
 import { HlmSpinnerImports } from '@spartan-ng/helm/spinner';
 import { toast } from '@spartan-ng/brain/sonner';
@@ -6,6 +6,7 @@ import { NotionOutboxStore } from '../../../core/data';
 import { CurrencyCentsPipe, IsoDatePipe } from '../../../core/format';
 import {
   NotionChoice,
+  NotionEntity,
   NotionNameDifference,
   NotionOutboxComparison,
   NotionOutboxItem,
@@ -25,6 +26,10 @@ const OPERATION_LABELS: Record<NotionOutboxItem['operation'], string> = {
 })
 export class NotionPush {
   protected readonly store = inject(NotionOutboxStore);
+  /** What the switch controls. The queue shows both. */
+  readonly entity = input<NotionEntity>('transaction');
+  protected readonly available = computed(() => this.store.isAvailable(this.entity()));
+  protected readonly enabled = computed(() => this.store.isEnabled(this.entity()));
   protected readonly operationLabels = OPERATION_LABELS;
 
   protected readonly busy = signal(false);
@@ -51,7 +56,7 @@ export class NotionPush {
   });
 
   protected toggle(): Promise<void> {
-    return this._run(() => this.store.setEnabled(!this.store.enabled()));
+    return this._run(() => this.store.setEnabled(!this.enabled(), this.entity()));
   }
 
   protected retry(): Promise<void> {

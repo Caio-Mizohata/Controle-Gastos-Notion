@@ -47,7 +47,7 @@ public sealed class NotionOutboxService(
             return null;
         }
 
-        var local = await outbox.GetTransactionAsync(userId, job.TransactionId, cancellationToken);
+        var local = await outbox.GetTransactionAsync(userId, job.Entity, job.TransactionId, cancellationToken);
         var app = local is not null
             ? ToDto(local.Data)
             : job.Snapshot is { } deleted
@@ -105,17 +105,18 @@ public sealed class NotionOutboxService(
                 false, "A página do Notion está sem descrição, data ou valor válido. Corrija-a e tente novamente.");
         }
 
-        var mapping = (await settingsStore.LoadAsync(userId, cancellationToken)).Notion.ColumnMapping!;
+        var mapping = (await settingsStore.LoadAsync(userId, cancellationToken)).Notion
+            .Binding(job.Entity).ColumnMapping!;
         return await outbox.KeepNotionAsync(job, page, mapping, cancellationToken)
             ? new NotionActionResult(true, "O app foi atualizado com os dados do Notion.")
-            : new NotionActionResult(false, "A transação mudou enquanto o conflito era resolvido. Confira e tente novamente.");
+            : new NotionActionResult(false, "O registro mudou enquanto o conflito era resolvido. Confira e tente novamente.");
     }
 
     public async Task<NotionNamesResult> ListNameDifferencesAsync(
         Guid userId,
         CancellationToken cancellationToken = default)
     {
-        var (target, _) = await LoadTargetAsync(userId, cancellationToken);
+        var (target, _) = await LoadTargetAsync(userId, NotionEntity.Transaction, cancellationToken);
         if (target is null)
         {
             return new NotionNamesResult(false, NotConnected.Message, []);
@@ -144,6 +145,7 @@ public sealed class NotionOutboxService(
                   SELECT 1
                   FROM money_os.notion_outbox job
                   WHERE job.user_id = tx.user_id
+                    AND job.entity = 'transaction'
                     AND job.transaction_id = tx.id
                     AND job.status NOT IN ('done', 'cancelled'))
             ORDER BY tx.data_transacao DESC, tx.id DESC
@@ -178,7 +180,7 @@ public sealed class NotionOutboxService(
             return Busy;
         }
 
-        var (target, pushEnabled) = await LoadTargetAsync(userId, cancellationToken);
+        var (target, pushEnabled) = await LoadTargetAsync(userId, NotionEntity.Transaction, cancellationToken);
         if (target is null)
         {
             return NotConnected;
@@ -270,7 +272,7 @@ public sealed class NotionOutboxService(
         Guid userId,
         CancellationToken cancellationToken = default)
     {
-        var (target, pushEnabled) = await LoadTargetAsync(userId, cancellationToken);
+        var (target, pushEnabled) = await LoadTargetAsync(userId, NotionEntity.Transaction, cancellationToken);
         if (target is null)
         {
             return NotConnected;
@@ -342,7 +344,7 @@ public sealed class NotionOutboxService(
         NotionJob job,
         CancellationToken cancellationToken)
     {
-        var (target, _) = await LoadTargetAsync(userId, cancellationToken);
+        var (target, _) = await LoadTargetAsync(userId, job.Entity, cancellationToken);
         if (target is null)
         {
             return (null, NotConnected.Message);
@@ -350,7 +352,7 @@ public sealed class NotionOutboxService(
 
         if (job.NotionPageId is not { } pageId)
         {
-            return (null, job.LastError ?? "Esta transação ainda não tem página no Notion.");
+            return (null, job.LastError ?? "Este registro ainda não tem página no Notion.");
         }
 
         JsonElement page;
@@ -380,13 +382,15 @@ public sealed class NotionOutboxService(
 
     private async Task<(Target? Target, bool PushEnabled)> LoadTargetAsync(
         Guid userId,
+        string entity,
         CancellationToken cancellationToken)
     {
         var notion = (await settingsStore.LoadAsync(userId, cancellationToken)).Notion;
+        var binding = notion.Binding(entity);
         return db.IsConfigured &&
-            notion is { DatabaseId: { Length: > 0 } databaseId, ColumnMapping: { } mapping } &&
+            binding is { DatabaseId: { Length: > 0 } databaseId, ColumnMapping: { } mapping } &&
             protector.Unprotect(userId, notion.EncryptedToken) is { Length: > 0 } token
-                ? (new Target(token, databaseId, mapping), notion.PushEnabled)
+                ? (new Target(token, databaseId, mapping), binding.PushEnabled)
                 : (null, false);
     }
 
@@ -394,9 +398,11 @@ public sealed class NotionOutboxService(
         data.Descricao.Trim(),
         FormatDate(data.Data),
         DomainMappers.ToCents(data.Valor),
-        DomainMappers.NormalizeTransactionType(data.Tipo),
+        data.IsLoan ? null : DomainMappers.NormalizeTransactionType(data.Tipo),
         DomainMappers.NormalizeBank(data.Banco),
-        DomainMappers.NormalizeCategoryName(data.Categoria));
+        DomainMappers.NormalizeCategoryName(data.Categoria),
+        data.Pessoa,
+        data.IsLoan ? LoanFields.IsPaid(data.Situacao) : null);
 
     private static string? FormatDate(DateOnly date) =>
         date == DateOnly.MinValue ? null : date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

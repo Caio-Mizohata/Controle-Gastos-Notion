@@ -59,6 +59,7 @@ Abra `http://localhost:4200` e clique em **Criar conta**. Depois, volte `Auth__A
 2. Na sua base do Notion, abra **`...` → Conexões** e adicione a integração.
 3. No app, em **Configurações → Integração com o Notion**, cole o token e clique em **Conectar**. Depois, escolha e salve a base, revise o mapeamento de colunas e clique em **Salvar mapeamento**.
 4. Clique em **Sincronizar agora** para importar. Para também gravar no Notion as transações do app, clique em **Ativar envio**.
+5. Para os empréstimos, use uma segunda base, compartilhada com a mesma integração: selecione **Empréstimos** no topo desse quadro e repita os passos 3 e 4.
 
 ### App desktop
 
@@ -128,8 +129,9 @@ Pare a API, faça backup do banco e rode `git pull`. Depois aplique com `psql -U
 | `001_auth.sql` | a tabela `money_os.usuarios` |
 | `002_user_isolation.sql` | a coluna `user_id` em `money_os.ccn_transacoes` |
 | `003_notion_outbox.sql` | a tabela `money_os.notion_outbox` |
+| `004_notion_loans.sql` | a coluna `entity` em `money_os.notion_outbox` |
 
-A `002` exige exatamente uma conta, que ficará com os dados existentes. Se ainda não houver nenhuma, aplique a `001`, inicie a API com `Auth__AllowRegistration=true` e crie a sua no app. Depois, pare a API, volte a opção para `false` e aplique a `002` e a `003`.
+A `002` exige exatamente uma conta, que ficará com os dados existentes. Se ainda não houver nenhuma, aplique a `001`, inicie a API com `Auth__AllowRegistration=true` e crie a sua no app. Depois, pare a API, volte a opção para `false` e aplique a `002`, a `003` e a `004`.
 
 ### Testes
 

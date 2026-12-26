@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ControleGastos.Api.Common.Data;
+using ControleGastos.Api.Features.Loans;
 
 namespace ControleGastos.Api.Features.Notion;
 
@@ -14,19 +15,28 @@ public static class NotionFields
     public const string Type = "tipo";
     public const string Bank = "banco";
     public const string Category = "categoria";
+    public const string Person = "pessoa";
+    public const string Status = "situacao";
+    public const string PaymentMethod = "forma_pagamento";
 
     /// <summary>Not a column: asks only for the icon of the type.</summary>
     public const string Icon = "icone";
 }
 
+/// <summary>A transaction or a loan. The last three fields belong to loans, which always have Situacao.</summary>
 public sealed record NotionTransactionData(
     string Descricao,
     DateOnly Data,
     string Tipo,
     decimal Valor,
     string Banco,
-    string Categoria)
+    string Categoria,
+    string? Pessoa = null,
+    string? Situacao = null,
+    string? FormaPagamento = null)
 {
+    public bool IsLoan => Situacao is not null;
+
     /// <summary>Fields whose meaning differs, ignoring spacing, sign and accent variants.</summary>
     public IReadOnlyList<string> DiffFrom(NotionTransactionData other)
     {
@@ -41,7 +51,18 @@ public sealed record NotionTransactionData(
         AddIf(
             DomainMappers.NormalizeCategoryName(Categoria) != DomainMappers.NormalizeCategoryName(other.Categoria),
             NotionFields.Category);
+        AddIf((Pessoa ?? string.Empty).Trim() != (other.Pessoa ?? string.Empty).Trim(), NotionFields.Person);
+        AddIf(StatusOf(this) != StatusOf(other), NotionFields.Status);
+        AddIf(PaymentOf(this) != PaymentOf(other), NotionFields.PaymentMethod);
         return changed;
+
+        // An empty column differs from every value.
+        static bool? StatusOf(NotionTransactionData data) =>
+            string.IsNullOrWhiteSpace(data.Situacao) ? null : LoanFields.IsPaid(data.Situacao);
+        static string? PaymentOf(NotionTransactionData data) =>
+            string.IsNullOrWhiteSpace(data.FormaPagamento)
+                ? null
+                : LoansRepository.NormalizePaymentMethod(data.FormaPagamento);
 
         void AddIf(bool condition, string field)
         {
@@ -95,7 +116,7 @@ public static class NotionPagePayloadBuilder
             Add(properties, skipped, field, column.Name, column.Type, column.Options, data, text, current: null);
         }
 
-        return new NotionPayload(properties, skipped, NotionTypeIcon.For(data.Tipo));
+        return new NotionPayload(properties, skipped, data.IsLoan ? null : NotionTypeIcon.For(data.Tipo));
     }
 
     /// <summary>Only the edited fields whose value in the page differs from the local one.</summary>
@@ -149,7 +170,8 @@ public static class NotionPagePayloadBuilder
     public static NotionTransactionData? ToData(ParsedNotionTransaction? page) => page is null
         ? null
         : new NotionTransactionData(
-            page.Descricao, page.DataTransacao ?? DateOnly.MinValue, page.Tipo, page.Valor, page.Banco, page.Categoria);
+            page.Descricao, page.DataTransacao ?? DateOnly.MinValue, page.Tipo, page.Valor, page.Banco, page.Categoria,
+            page.Pessoa, page.Situacao, page.FormaPagamento);
 
     private static IReadOnlyList<string> NoFields => [];
 
@@ -164,6 +186,9 @@ public static class NotionPagePayloadBuilder
             (NotionFields.Type, mapping.TypePropertyId),
             (NotionFields.Bank, mapping.BankPropertyId),
             (NotionFields.Category, mapping.CategoryPropertyId),
+            (NotionFields.Person, mapping.PersonPropertyId),
+            (NotionFields.Status, mapping.StatusPropertyId),
+            (NotionFields.PaymentMethod, mapping.PaymentMethodPropertyId),
         })
         {
             if (!string.IsNullOrWhiteSpace(id))
@@ -227,6 +252,13 @@ public static class NotionPagePayloadBuilder
             NotionFields.Type => ChooseType(data.Tipo, mapping.IncomeTypeValues, options),
             NotionFields.Bank => NullIf(DomainMappers.NormalizeBank(data.Banco), "Não informado"),
             NotionFields.Category => NullIf(DomainMappers.NormalizeCategoryName(data.Categoria), "Sem categoria"),
+            NotionFields.Person => string.IsNullOrWhiteSpace(data.Pessoa) ? null : data.Pessoa.Trim(),
+            NotionFields.Status => data.IsLoan
+                ? LoanFields.ChooseStatus(LoanFields.IsPaid(data.Situacao), options)
+                : null,
+            NotionFields.PaymentMethod => string.IsNullOrWhiteSpace(data.FormaPagamento)
+                ? null
+                : LoanFields.ToDbPaymentMethod(data.FormaPagamento),
             _ => null,
         };
 
@@ -275,8 +307,17 @@ public static class NotionPagePayloadBuilder
                 },
             },
             NotionFields.Amount => new JsonObject { ["number"] = Math.Abs(data.Valor) },
+            NotionFields.Status when type == "checkbox" =>
+                new JsonObject { ["checkbox"] = LoanFields.IsPaid(data.Situacao) },
             _ => TextValue(type, text, options, current),
         };
+
+        // Paying a loan must never look sent when it was not.
+        if (value is null && field == NotionFields.Status)
+        {
+            throw new NotionMappingException(
+                "A coluna mapeada para Situação precisa ser uma caixa de seleção ou ter as opções Pago e Não Pago.");
+        }
 
         if (value is null)
         {

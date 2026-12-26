@@ -12,7 +12,8 @@ public sealed record NotionIntegrationStatusDto(
     string? LastSyncAt = null,
     string? StatusMessage = null,
     NotionColumnMapping? ColumnMapping = null,
-    bool PushEnabled = false);
+    bool PushEnabled = false,
+    NotionBinding? Loans = null);
 
 public sealed record UserSettingsDto(
     UserProfileDto Profile,

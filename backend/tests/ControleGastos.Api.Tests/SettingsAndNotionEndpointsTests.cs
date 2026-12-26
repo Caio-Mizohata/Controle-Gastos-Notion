@@ -135,7 +135,7 @@ public sealed class SettingsAndNotionEndpointsTests : IClassFixture<WebApplicati
     {
         var service = new NotionSyncService(null!, new ConfiguredDbFactory(), new InMemoryUserSettingsStore(), new FreeUserLock());
 
-        var result = await service.PullTransactionsAsync(TestAuth.UserId, "ntn_teste");
+        var result = await service.PullAsync(TestAuth.UserId, "ntn_teste");
 
         Assert.False(result.Ok);
         Assert.Contains("Selecione uma base", result.Message);
