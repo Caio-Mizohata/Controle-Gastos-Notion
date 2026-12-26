@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/.env
+**/.env.*
+**/Library/
+**/.vs/
+tests/
+database/
+*.md

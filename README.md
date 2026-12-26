@@ -194,6 +194,8 @@ Referrer-Policy: no-referrer
 
 Inclua a origem do site em `Auth__AllowedOrigins__0` e o host da API em `AllowedHosts`.
 
+Para rodar com Docker em um servidor próprio, atrás do Tailscale, siga [`deploy/homelab/README.md`](deploy/homelab/README.md).
+
 ## Publicar uma versão desktop
 
 O workflow [`release-desktop.yml`](.github/workflows/release-desktop.yml) é disparado quando uma tag `v*` é enviada ao GitHub. Ele cria a release como rascunho, compila os instaladores do **Windows**, do **macOS** e do **Linux** (`.deb`), envia os arquivos a esse rascunho e só publica quando os oito estão lá. A tag precisa ser igual à versão de `frontend/package.json`. Se um build falhar, a release continua em rascunho: use **Re-run failed jobs** no Actions.

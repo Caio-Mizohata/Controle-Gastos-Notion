@@ -90,6 +90,8 @@ Estilo/tema: `src/styles.css` (tokens de cor Tailwind), `src/index.html`.
 
 **UI spartan/ui**: `frontend/libs/ui/<comp>/src/index.ts`, importado via alias `@spartan-ng/helm/<comp>` (em `frontend/tsconfig.json`). Instalados: badge, button, card, chart, dialog, empty, field, input, label, native-select, select, separator, sheet, sidebar, skeleton, sonner, spinner, switch, table, toggle, toggle-group, tooltip, utils. Para adicionar: `ng g @spartan-ng/cli:ui <nome>` (config `frontend/components.json`).
 
+**Homelab (Docker)**: `deploy/homelab/` (`compose.yaml`, `.env.example`, passo a passo no `README.md`), `backend/Dockerfile`, `frontend/Dockerfile` e `frontend/nginx.conf` (Angular + proxy de `/api`). O IP fixo do nginx no compose precisa ser igual a `Auth__KnownProxies__0`.
+
 ## Convenções (resumo; detalhes só se necessário)
 
 - Angular 22: standalone (não declarar `standalone: true`), OnPush é default, signals (`input()/output()/model()/computed()`), `@if/@for`, `inject()`, Signal Forms para forms novos, sem `ngClass/ngStyle`, sem `@HostBinding/@HostListener`, rotas lazy. Regras completas: `frontend/CLAUDE.md`.
